@@ -448,3 +448,24 @@ begin
   end if;
 end
 $$;
+
+-- Explicit API role grants for anon and authenticated (RLS policies enforce row rules)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on table
+  public.scouts,
+  public.gems,
+  public.gem_snaps,
+  public.trails,
+  public.trail_stops,
+  public.trail_runs,
+  public.city_blitzes,
+  public.crossed_paths_events,
+  public.fog_cells
+to anon, authenticated;
+
+grant execute on function
+  public.award_scout_xp(uuid, integer, boolean, boolean),
+  public.vote_worth_detour(uuid, uuid),
+  public.complete_trail_run(uuid, uuid),
+  public.record_crossed_paths(text, uuid, text, uuid, text, uuid, text)
+to anon, authenticated;
