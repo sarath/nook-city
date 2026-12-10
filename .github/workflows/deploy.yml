@@ -123,7 +123,7 @@ jobs:
           fi
 
           if [ -d "supabase/functions/health" ]; then
-            supabase functions deploy health --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt
+            supabase functions deploy health --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
           fi
 
           echo "### Supabase Deployed" >> "$GITHUB_STEP_SUMMARY"
