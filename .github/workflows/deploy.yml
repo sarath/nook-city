@@ -180,6 +180,74 @@ jobs:
           vercel build --prod --token="$VERCEL_TOKEN"
           DEPLOY_URL=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
 
+          ALIAS_DOMAIN=$(python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+
+          token = os.environ["VERCEL_TOKEN"]
+          project_id = os.environ["VERCEL_PROJECT_ID"]
+          org_id = os.environ.get("VERCEL_ORG_ID", "")
+          candidates = ["noox.vercel.app", "nook-city.vercel.app", "nook-quest.vercel.app", "nook-explore.vercel.app"]
+
+          qs = f"?teamId={org_id}" if org_id.startswith("team_") else ""
+          endpoint = f"https://api.vercel.com/v10/projects/{project_id}/domains{qs}"
+
+          # Check already-configured custom .vercel.app domains on this project first
+          try:
+              req = urllib.request.Request(endpoint, headers={"Authorization": f"Bearer {token}"})
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  existing = json.loads(resp.read().decode("utf-8")).get("domains", [])
+                  existing_names = {d.get("name") for d in existing if isinstance(d, dict)}
+                  for c in candidates:
+                      if c in existing_names:
+                          print(c)
+                          raise SystemExit(0)
+          except SystemExit:
+              raise
+          except Exception:
+              pass
+
+          for c in candidates:
+              try:
+                  req = urllib.request.Request(
+                      endpoint,
+                      data=json.dumps({"name": c}).encode("utf-8"),
+                      headers={
+                          "Authorization": f"Bearer {token}",
+                          "Content-Type": "application/json",
+                      },
+                      method="POST",
+                  )
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      if resp.status in (200, 201):
+                          print(c)
+                          raise SystemExit(0)
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode("utf-8", errors="ignore")
+                  if "already" in body.lower() and "project" in body.lower():
+                      # Already attached to this project or another — check if alias succeeds later
+                      continue
+              except Exception:
+                  continue
+          PY
+          )
+
+          if [ -z "$ALIAS_DOMAIN" ]; then
+            for candidate in noox.vercel.app nook-city.vercel.app nook-quest.vercel.app nook-explore.vercel.app; do
+              if vercel alias set "$DEPLOY_URL" "$candidate" --token="$VERCEL_TOKEN" >/tmp/alias.log 2>&1; then
+                ALIAS_DOMAIN="$candidate"
+                break
+              else
+                echo "Alias $candidate unavailable: $(cat /tmp/alias.log)"
+              fi
+            done
+          else
+            vercel alias set "$DEPLOY_URL" "$ALIAS_DOMAIN" --token="$VERCEL_TOKEN" || true
+          fi
+
           echo "Deployed to Vercel: $DEPLOY_URL"
           echo "### Vercel Production Deployment" >> "$GITHUB_STEP_SUMMARY"
           echo "- Production URL: $DEPLOY_URL" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$ALIAS_DOMAIN" ]; then
+            echo "Custom Alias URL: https://$ALIAS_DOMAIN"
+            echo "- Custom Alias URL: https://$ALIAS_DOMAIN" >> "$GITHUB_STEP_SUMMARY"
+          fi
