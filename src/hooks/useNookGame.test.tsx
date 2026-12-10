@@ -373,7 +373,11 @@ describe('useNookGame', () => {
       expect(step1Res.completedBonus).toBe(0);
       expect(result.current.trailRuns[trail.id]?.unlocked_step).toBe(2);
       expect(result.current.trailRuns[trail.id]?.completed).toBe(false);
-      expect(result.current.scout.xp_total).toBe(initialXp);
+      // Clearing stop 1 pays that stop's xp_reward (once)
+      const sortedStops = [...(trail.stops ?? [])].sort((a, b) => a.stop_order - b.stop_order);
+      const stop1Xp = sortedStops[0]?.xp_reward ?? 0;
+      const remainingStopXp = sortedStops.slice(1).reduce((sum, s) => sum + s.xp_reward, 0);
+      expect(result.current.scout.xp_total).toBe(initialXp + stop1Xp);
 
       // Advance past final stop (stepToUnlock = stopCount + 1)
       let finishRes: { completedBonus: number } = { completedBonus: 0 };
@@ -383,8 +387,9 @@ describe('useNookGame', () => {
 
       expect(finishRes.completedBonus).toBe(trail.completion_bonus);
       expect(result.current.trailRuns[trail.id]?.completed).toBe(true);
-      expect(result.current.scout.xp_total).toBe(initialXp + trail.completion_bonus);
-      expect(result.current.scout.xp_weekly).toBe(initialXp + trail.completion_bonus);
+      const expectedXp = initialXp + stop1Xp + remainingStopXp + trail.completion_bonus;
+      expect(result.current.scout.xp_total).toBe(expectedXp);
+      expect(result.current.scout.xp_weekly).toBe(expectedXp);
       const updatedTrail = result.current.trails.find((t) => t.id === trail.id);
       expect(updatedTrail?.completions_count).toBe(initialCompletions + 1);
     });

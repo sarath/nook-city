@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Plus, Sparkles, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, LocateFixed, Plus, Sparkles, X } from 'lucide-react';
 import { CITIES, GEM_CATEGORY_META } from '../../lib/cities';
+import {
+  TRAIL_MAX_STOPS,
+  TRAIL_MIN_STOPS,
+  isWithinMeters,
+  mysteryClueTitle,
+  trailCompletionBonus,
+  validateTrailDraft,
+} from '../../lib/trails';
 import type { UseNookGameResult } from '../../hooks/useNookGame';
 import type { Gem, TrailDifficulty } from '../../types/nook';
 import { NookIcon } from '../icons/NookIcons';
@@ -12,7 +20,12 @@ interface TrailCreatorModalProps {
 }
 
 interface DraftStop {
-  gem: Gem;
+  /** Stable key: gem id, or a generated id for a current-location stop. */
+  key: string;
+  gem: Gem | null;
+  lat: number;
+  lng: number;
+  photoUrl: string | null;
   clueTitle: string;
   clueHint: string;
   cropFocusX: number;
@@ -38,33 +51,78 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
   const [draftStops, setDraftStops] = useState<DraftStop[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const selectedGemIds = useMemo(
-    () => new Set(draftStops.map((s) => s.gem.id)),
+  const myGems = useMemo(
+    () => game.gems.filter((g) => g.scout_id && g.scout_id === game.scout.id),
+    [game.gems, game.scout.id],
+  );
+  const [gemSource, setGemSource] = useState<'mine' | 'all'>(() =>
+    myGems.length > 0 ? 'mine' : 'all',
+  );
+  const pickableGems = gemSource === 'mine' ? myGems : game.gems;
+
+  const selectedKeys = useMemo(
+    () => new Set(draftStops.map((s) => s.key)),
     [draftStops],
   );
 
-  const completionBonus = 90 + draftStops.length * 40;
+  const completionBonus = trailCompletionBonus(draftStops.length);
+  const atMax = draftStops.length >= TRAIL_MAX_STOPS;
 
   const toggleGemStop = (gem: Gem) => {
     setLocalError(null);
-    if (selectedGemIds.has(gem.id)) {
-      setDraftStops((prev) => prev.filter((s) => s.gem.id !== gem.id));
+    if (selectedKeys.has(gem.id)) {
+      setDraftStops((prev) => prev.filter((s) => s.key !== gem.id));
       return;
     }
-    if (draftStops.length >= 4) {
-      setLocalError('A mystery trail can have up to 4 stops.');
+    if (atMax) {
+      setLocalError(`A mystery trail can have up to ${TRAIL_MAX_STOPS} stops.`);
       return;
     }
     setDraftStops((prev) => [
       ...prev,
       {
+        key: gem.id,
         gem,
-        clueTitle: gem.title,
+        lat: gem.lat,
+        lng: gem.lng,
+        photoUrl: gem.photo_url,
+        clueTitle: mysteryClueTitle(gem, prev.length),
         clueHint: gem.caption || `Spot the ${GEM_CATEGORY_META[gem.category].label.toLowerCase()} tucked in ${gem.district}.`,
         cropFocusX: 50,
         cropFocusY: 50,
       },
     ]);
+  };
+
+  const addCurrentLocationStop = () => {
+    setLocalError(null);
+    if (atMax) {
+      setLocalError(`A mystery trail can have up to ${TRAIL_MAX_STOPS} stops.`);
+      return;
+    }
+    const here = game.playerCoords;
+    if (draftStops.some((s) => isWithinMeters(s, here, 25))) {
+      setLocalError('You already have a stop right here. Move a little further first.');
+      return;
+    }
+    setDraftStops((prev) => [
+      ...prev,
+      {
+        key: `here-${Date.now()}`,
+        gem: null,
+        lat: here.lat,
+        lng: here.lng,
+        photoUrl: null,
+        clueTitle: mysteryClueTitle(null, prev.length),
+        clueHint: '',
+        cropFocusX: 50,
+        cropFocusY: 50,
+      },
+    ]);
+  };
+
+  const removeStop = (key: string) => {
+    setDraftStops((prev) => prev.filter((s) => s.key !== key));
   };
 
   const updateStop = (index: number, patch: Partial<DraftStop>) => {
@@ -90,17 +148,9 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
     e.preventDefault();
     setLocalError(null);
 
-    if (!title.trim()) {
-      setLocalError('Give your mystery trail a punchy title.');
-      return;
-    }
-    if (draftStops.length < 2 || draftStops.length > 4) {
-      setLocalError('Pick 2 to 4 gems from the city to build your trail.');
-      return;
-    }
-    const missingHint = draftStops.some((s) => !s.clueHint.trim());
-    if (missingHint) {
-      setLocalError('Every stop needs a short clue hint for hunters.');
+    const draftError = validateTrailDraft({ title, stops: draftStops });
+    if (draftError) {
+      setLocalError(draftError);
       return;
     }
 
@@ -111,15 +161,15 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
         `${draftStops.length} hidden stops curated across ${district}.`,
       district,
       difficulty,
-      stops: draftStops.map((s) => ({
-        gemId: s.gem.id,
-        clueTitle: s.clueTitle.trim() || s.gem.title,
+      stops: draftStops.map((s, idx) => ({
+        gemId: s.gem?.id ?? null,
+        clueTitle: s.clueTitle.trim() || mysteryClueTitle(s.gem, idx),
         clueHint: s.clueHint.trim(),
         cropFocusX: s.cropFocusX,
         cropFocusY: s.cropFocusY,
-        lat: s.gem.lat,
-        lng: s.gem.lng,
-        photoUrl: s.gem.photo_url,
+        lat: s.lat,
+        lng: s.lng,
+        photoUrl: s.photoUrl,
       })),
     });
 
@@ -153,7 +203,7 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
                 Drop a Mystery Trail
               </h2>
               <p className="text-[11px] font-medium text-[var(--nook-muted)]">
-                Curate 2–4 hidden stops in {game.city}
+                Curate {TRAIL_MIN_STOPS}–{TRAIL_MAX_STOPS} hidden stops in {game.city}
               </p>
             </div>
           </div>
@@ -265,25 +315,56 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
               </div>
             </div>
 
-            {/* Step 1: Pick 2-4 Gems */}
+            {/* Step 1: Pick 2-5 stops (your gems, any city gem, or where you stand) */}
             <div>
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--nook-muted)]">
-                  1. Pick 2–4 Gems in {game.city}
+                  1. Pick {TRAIL_MIN_STOPS}–{TRAIL_MAX_STOPS} stops
                 </span>
                 <span className="font-mono-tabular rounded-full border border-[var(--nook-border)] bg-[var(--nook-surface-alt)] px-2 py-0.5 text-[11px] font-bold text-[var(--nook-ink)]">
-                  {draftStops.length}/4 stops
+                  {draftStops.length}/{TRAIL_MAX_STOPS} stops
                 </span>
               </div>
 
-              {game.gems.length < 2 ? (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex gap-1" role="group" aria-label="Gem source">
+                  {(['mine', 'all'] as const).map((src) => (
+                    <button
+                      key={src}
+                      type="button"
+                      aria-pressed={gemSource === src}
+                      onClick={() => setGemSource(src)}
+                      className={`nook-pill px-2.5 py-1 text-[11px] font-extrabold ${
+                        gemSource === src
+                          ? 'bg-[var(--nook-ink)] text-[var(--nook-surface)]'
+                          : 'bg-[var(--nook-surface-alt)] text-[var(--nook-ink)]'
+                      }`}
+                    >
+                      {src === 'mine' ? `My gems (${myGems.length})` : `All in ${game.city} (${game.gems.length})`}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={addCurrentLocationStop}
+                  disabled={atMax}
+                  className="nook-pill inline-flex items-center gap-1 bg-[var(--nook-amber)] px-2.5 py-1 text-[11px] font-extrabold text-[#1C1B18] disabled:opacity-45"
+                >
+                  <LocateFixed className="h-3.5 w-3.5" />
+                  <span>Add my current spot</span>
+                </button>
+              </div>
+
+              {pickableGems.length === 0 ? (
                 <div className="rounded-xl border-2 border-dashed border-[var(--nook-border)] bg-[var(--nook-surface-alt)] p-3 text-xs text-[var(--nook-muted)]">
-                  This city needs at least 2 discovered gems before you can string together a trail. Snap a corner in Camera first!
+                  {gemSource === 'mine'
+                    ? `You haven't snapped any gems in ${game.city} yet. Use "Add my current spot" as you walk, or pick from all city gems.`
+                    : 'No gems discovered here yet. Add stops from your current spot as you walk.'}
                 </div>
               ) : (
                 <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-                  {game.gems.map((gem) => {
-                    const orderIdx = draftStops.findIndex((s) => s.gem.id === gem.id);
+                  {pickableGems.map((gem) => {
+                    const orderIdx = draftStops.findIndex((s) => s.key === gem.id);
                     const isSelected = orderIdx !== -1;
                     return (
                       <button
@@ -337,7 +418,7 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
 
                 {draftStops.map((stop, idx) => (
                   <div
-                    key={stop.gem.id}
+                    key={stop.key}
                     className="rounded-2xl border-2 border-[var(--nook-border)] bg-[var(--nook-surface-alt)] p-3"
                   >
                     <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -346,7 +427,7 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
                           Stop {idx + 1}
                         </span>
                         <span className="truncate text-xs font-bold text-[var(--nook-muted)]">
-                          {stop.gem.title}
+                          {stop.gem ? stop.gem.title : `Pinned spot ${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
                         </span>
                       </div>
 
@@ -371,7 +452,7 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => toggleGemStop(stop.gem)}
+                          onClick={() => removeStop(stop.key)}
                           aria-label={`Remove stop ${idx + 1}`}
                           className="rounded-lg border border-[var(--nook-border)] bg-[var(--nook-surface)] p-1 text-[var(--nook-accent)]"
                         >
@@ -383,7 +464,15 @@ export function TrailCreatorModal({ game, onClose }: TrailCreatorModalProps) {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[120px_1fr]">
                       <div>
                         <GemPhotoFrame
-                          gem={stop.gem}
+                          gem={
+                            stop.gem ?? {
+                              title: 'Pinned spot',
+                              category: 'quirky-spot',
+                              photo_url: null,
+                              rarity_tier: 'uncharted',
+                              total_xp: 0,
+                            }
+                          }
                           zoomed
                           cropFocusX={stop.cropFocusX}
                           cropFocusY={stop.cropFocusY}

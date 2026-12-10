@@ -224,7 +224,7 @@ describe('nook App', () => {
     expect(screen.getByText('TOTAL XP').parentElement).toHaveTextContent(expectedTotal);
   });
 
-  it('runs Mystery Trails & Hot/Cold flow: shows CROPPED CLUE, locked Mystery Stop, warmth meter, and advances via Simulate Arrival to completion', async () => {
+  it('runs Mystery Trails & Hot/Cold flow: shows CROPPED CLUE, locked Mystery Stop, warmth meter, and advances by walking to each clue (auto-unlock) to completion', async () => {
     window.localStorage.setItem('nook_onboarded_v1', '1');
     const { default: App } = await import('./App');
     render(<App />);
@@ -248,7 +248,11 @@ describe('nook App', () => {
     expect(within(runner).getByText(/\d+m (N|NE|E|SE|S|SW|W|NW)/)).toBeInTheDocument();
 
     // Advance Stop 1 -> Stop 2
-    fireEvent.click(within(runner).getByRole('button', { name: 'Simulate Arrival' }));
+    // Walk the simulated scout toward the clue until arrival auto-unlocks the next stop
+    for (let i = 0; i < 12 && !within(runner).queryByText('Stop 2 of 3'); i++) {
+      fireEvent.click(within(runner).getByRole('button', { name: /Walk closer/i }));
+      await act(async () => {});
+    }
     await waitFor(() => {
       expect(within(runner).getByText('Stop 2 of 3')).toBeInTheDocument();
     });
@@ -256,14 +260,22 @@ describe('nook App', () => {
     expect(within(runner).getByText('The Marmalade Stair Guardian')).toBeInTheDocument();
 
     // Advance Stop 2 -> Stop 3
-    fireEvent.click(within(runner).getByRole('button', { name: 'Simulate Arrival' }));
+    // Walk the simulated scout toward the clue until arrival auto-unlocks the next stop
+    for (let i = 0; i < 12 && !within(runner).queryByText('Stop 3 of 3'); i++) {
+      fireEvent.click(within(runner).getByRole('button', { name: /Walk closer/i }));
+      await act(async () => {});
+    }
     await waitFor(() => {
       expect(within(runner).getByText('Stop 3 of 3')).toBeInTheDocument();
     });
     expect(within(runner).getByText('Cobalt Tile Sunset Arch')).toBeInTheDocument();
 
     // Advance Stop 3 -> Completed!
-    fireEvent.click(within(runner).getByRole('button', { name: 'Simulate Arrival' }));
+    // Walk the simulated scout toward the clue until arrival auto-unlocks the next stop
+    for (let i = 0; i < 12 && !within(runner).queryByText('Completed!'); i++) {
+      fireEvent.click(within(runner).getByRole('button', { name: /Walk closer/i }));
+      await act(async () => {});
+    }
     await waitFor(() => {
       expect(within(runner).getByText('Completed!')).toBeInTheDocument();
     });

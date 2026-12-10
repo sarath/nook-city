@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import type { UseNookGameResult } from '../../hooks/useNookGame';
-import { CITIES, STATUS_FLARES } from '../../lib/cities';
+import { CITIES, GEM_CATEGORY_META, STATUS_FLARES } from '../../lib/cities';
 import {
   coordsToMapXY,
   FOG_GRID_COLS,
   FOG_GRID_ROWS,
   formatCountdown,
+  getFogCellKey,
   haversineMeters,
   mapXYToCoords,
 } from '../../lib/nookUtils';
+import {
+  footprintOpacity,
+  formatFlareRemaining,
+  nextBlitzStart,
+  type Footprint,
+} from '../../lib/radar';
 import type { Gem, PresenceExplorer, RarityTier } from '../../types/nook';
 import { categoryToIcon, NookIcon } from '../icons/NookIcons';
 import { GemDetailSheet } from './GemDetailSheet';
@@ -27,6 +34,49 @@ const DISTRICT_ANCHORS: ReadonlyArray<{ x: number; y: number }> = [
   { x: 84, y: 248 },
   { x: 268, y: 256 },
 ];
+
+/** Fresh Footprints as individual segments so each can fade with its age. */
+function FootprintSegments({
+  footprints,
+  color,
+  now,
+  cityConfig,
+  width,
+  maxOpacity,
+}: {
+  footprints: readonly Footprint[];
+  color: string;
+  now: number;
+  cityConfig: (typeof CITIES)[keyof typeof CITIES];
+  width: number;
+  maxOpacity: number;
+}) {
+  if (footprints.length < 2) return null;
+  const segments = [];
+  for (let i = 1; i < footprints.length; i++) {
+    const a = footprints[i - 1]!;
+    const b = footprints[i]!;
+    const opacity = footprintOpacity(Math.min(a.t, b.t), now) * maxOpacity;
+    if (opacity <= 0.02) continue;
+    const p1 = coordsToMapXY(a, cityConfig, MAP_WIDTH, MAP_HEIGHT);
+    const p2 = coordsToMapXY(b, cityConfig, MAP_WIDTH, MAP_HEIGHT);
+    segments.push(
+      <line
+        key={`${i}-${a.t}`}
+        x1={p1.x}
+        y1={p1.y}
+        x2={p2.x}
+        y2={p2.y}
+        stroke={color}
+        strokeOpacity={opacity}
+        strokeWidth={width}
+        strokeLinecap="round"
+        strokeDasharray="3 3"
+      />,
+    );
+  }
+  return <g pointerEvents="none">{segments}</g>;
+}
 
 function getPinStyle(tier: RarityTier): {
   fill: string;
@@ -75,19 +125,33 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
   const cityConfig = CITIES[game.city];
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [waveTargetId, setWaveTargetId] = useState<string | null>(null);
-  const [, setCountdownTick] = useState(() => Date.now());
+  const [waveStatus, setWaveStatus] = useState<{ handle: string; emoji: string; ok: boolean } | null>(
+    null,
+  );
+  const [countdownNow, setCountdownTick] = useState(() => Date.now());
 
+  // 1s tick for the blitz / flare countdowns.
   useEffect(() => {
-    if (!game.activeBlitz) return;
     const timer = window.setInterval(() => {
       setCountdownTick(Date.now());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [game.activeBlitz]);
+  }, []);
 
   useEffect(() => {
     setWaveTargetId(null);
+    setWaveStatus(null);
   }, [game.city]);
+
+  useEffect(() => {
+    if (!waveStatus) return;
+    const timer = window.setTimeout(() => setWaveStatus(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [waveStatus]);
+
+  const isGhost = game.scout.ghost_mode;
+  const liveExplorerCount = game.explorers.length;
+  const nextBlitzInMs = nextBlitzStart(countdownNow) - countdownNow;
 
   const clearedFogSet = useMemo(
     () => new Set(game.clearedFogCells),
@@ -120,15 +184,14 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
     [cityConfig, game.playerCoords],
   );
 
-  const myBreadcrumbPoints = useMemo(() => {
-    if (game.myBreadcrumbs.length < 2) return '';
-    return game.myBreadcrumbs
-      .map((pt) => {
-        const xy = coordsToMapXY(pt, cityConfig, MAP_WIDTH, MAP_HEIGHT);
-        return `${xy.x.toFixed(1)},${xy.y.toFixed(1)}`;
-      })
-      .join(' ');
-  }, [cityConfig, game.myBreadcrumbs]);
+  // Gems under un-cleared fog only show as faint glints until you walk there.
+  const gemFogged = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const gem of game.gems) {
+      map.set(gem.id, !clearedFogSet.has(getFogCellKey(gem, game.city)));
+    }
+    return map;
+  }, [clearedFogSet, game.city, game.gems]);
 
   const nearbyGems = useMemo(() => {
     return game.gems
@@ -212,12 +275,31 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
               </div>
               <p className="truncate text-[11px] font-semibold opacity-85">
                 {game.activeBlitz.subtitle}
+                {game.activeBlitz.target_category
+                  ? ` · ${GEM_CATEGORY_META[game.activeBlitz.target_category]?.label ?? game.activeBlitz.target_category} snaps only`
+                  : ' · all snaps'}
               </p>
             </div>
           </div>
-          <div className="font-mono-tabular shrink-0 rounded-lg border-[1.5px] border-[var(--nook-border)] bg-[var(--nook-surface)] px-2 py-1 text-[11px] font-extrabold text-[var(--nook-ink)]">
+          <div
+            className="font-mono-tabular shrink-0 rounded-lg border-[1.5px] border-[var(--nook-border)] bg-[var(--nook-surface)] px-2 py-1 text-[11px] font-extrabold text-[var(--nook-ink)]"
+            aria-label="Blitz time remaining"
+          >
             {formatCountdown(game.activeBlitz.ends_at)}
           </div>
+        </div>
+      )}
+      {!game.activeBlitz && (
+        <div className="nook-card flex items-center justify-between gap-3 bg-[var(--nook-surface-alt)] px-3.5 py-2 text-[var(--nook-muted)]">
+          <div className="flex min-w-0 items-center gap-2">
+            <NookIcon name="flare" size={15} />
+            <span className="truncate text-[11px] font-extrabold tracking-tight uppercase">
+              No blitz live in {game.city}
+            </span>
+          </div>
+          <span className="font-mono-tabular shrink-0 text-[11px] font-extrabold">
+            next in {formatCountdown(new Date(countdownNow + nextBlitzInMs).toISOString())}
+          </span>
         </div>
       )}
 
@@ -227,11 +309,17 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
           Flare
         </span>
         {STATUS_FLARES.map((flare) => {
-          const isActive = game.scout.status_flare === flare;
+          const isActive = game.myFlareActive && game.scout.status_flare === flare;
           return (
             <button
               key={flare}
               type="button"
+              aria-pressed={isActive}
+              title={
+                isActive
+                  ? `Visible to explorers for ${formatFlareRemaining(game.scout.flare_expires_at, countdownNow)} more`
+                  : 'Light this flare for 20 minutes'
+              }
               onClick={() => void game.setStatusFlare(isActive ? null : flare)}
               className={`nook-pill shrink-0 px-2.5 py-1 text-[11px] font-bold ${
                 isActive
@@ -240,10 +328,15 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
               }`}
             >
               {flare}
+              {isActive && (
+                <span className="font-mono-tabular ml-1 text-[10px] opacity-80">
+                  {formatFlareRemaining(game.scout.flare_expires_at, countdownNow)}
+                </span>
+              )}
             </button>
           );
         })}
-        {game.scout.status_flare && (
+        {game.myFlareActive && (
           <button
             type="button"
             onClick={() => void game.setStatusFlare(null)}
@@ -255,6 +348,11 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
           </button>
         )}
       </div>
+      {isGhost && (
+        <p className="-mt-1.5 px-0.5 text-[10px] font-bold text-[var(--nook-muted)]">
+          Ghost Mode on — you, your flare and your footprints are hidden from other explorers.
+        </p>
+      )}
 
       {/* Interactive SVG Radar & Fog-of-War Map */}
       <div className="nook-card overflow-hidden p-2">
@@ -432,31 +530,33 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
               ))}
             </g>
 
-            {/* Player breadcrumb trail */}
-            {myBreadcrumbPoints && (
-              <polyline
-                points={myBreadcrumbPoints}
-                fill="none"
-                stroke="var(--nook-accent)"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="4 3"
-                strokeOpacity="0.7"
-                pointerEvents="none"
+            {/* Fresh Footprints: other explorers' fading dotted trails (~30 min),
+                including explorers who just left */}
+            {game.footprintTrails.map((trail) => (
+              <FootprintSegments
+                key={`fp-${trail.scoutId}`}
+                footprints={trail.footprints}
+                color={trail.accentColor}
+                now={game.nowTick}
+                cityConfig={cityConfig}
+                width={2}
+                maxOpacity={trail.live ? 0.6 : 0.4}
               />
-            )}
+            ))}
 
-            {/* Active explorer breadcrumbs & blips */}
+            {/* My own Fresh Footprints */}
+            <FootprintSegments
+              footprints={game.myFootprints}
+              color="var(--nook-accent)"
+              now={game.nowTick}
+              cityConfig={cityConfig}
+              width={2.4}
+              maxOpacity={0.8}
+            />
+
+            {/* Live explorer blips (positions fuzzed 100-150m) */}
             {game.explorers.map((explorer) => {
               const pos = coordsToMapXY(explorer, cityConfig, MAP_WIDTH, MAP_HEIGHT);
-              const crumbs = [...explorer.trailBreadcrumbs, { lat: explorer.lat, lng: explorer.lng }];
-              const crumbPoints = crumbs
-                .map((pt) => {
-                  const xy = coordsToMapXY(pt, cityConfig, MAP_WIDTH, MAP_HEIGHT);
-                  return `${xy.x.toFixed(1)},${xy.y.toFixed(1)}`;
-                })
-                .join(' ');
               const flareLabel =
                 explorer.statusFlare && explorer.statusFlare.length > 18
                   ? `${explorer.statusFlare.slice(0, 17)}…`
@@ -465,20 +565,10 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
 
               return (
                 <g key={explorer.scoutId}>
-                  {crumbs.length >= 2 && (
-                    <polyline
-                      points={crumbPoints}
-                      fill="none"
-                      stroke={explorer.accentColor}
-                      strokeOpacity="0.45"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeDasharray="3 3"
-                      pointerEvents="none"
-                    />
-                  )}
                   <g
                     transform={`translate(${pos.x}, ${pos.y})`}
+                    role="button"
+                    aria-label={`Wave to ${explorer.handle}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       setWaveTargetId((prev) =>
@@ -487,6 +577,17 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
                     }}
                     style={{ cursor: 'pointer' }}
                   >
+                    {/* privacy halo: the true spot is somewhere within ~150m */}
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={20}
+                      fill={explorer.accentColor}
+                      fillOpacity="0.1"
+                      stroke={explorer.accentColor}
+                      strokeOpacity="0.35"
+                      strokeDasharray="2 3"
+                    />
                     {flareLabel && (
                       <g transform="translate(0, -24)">
                         <rect
@@ -555,6 +656,35 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
               const xy = coordsToMapXY(gem, cityConfig, MAP_WIDTH, MAP_HEIGHT);
               const style = getPinStyle(gem.rarity_tier);
               const isSelected = game.selectedGemId === gem.id;
+              if (gemFogged.get(gem.id) && !isSelected) {
+                // Under fog: a faint glint hints something is there.
+                return (
+                  <g
+                    key={gem.id}
+                    transform={`translate(${xy.x}, ${xy.y})`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setWaveTargetId(null);
+                      game.setSelectedGemId(gem.id);
+                    }}
+                    style={{ cursor: 'pointer' }}
+                    opacity="0.55"
+                  >
+                    <title>Something glints under the fog — walk closer</title>
+                    <circle cx={0} cy={0} r={7} fill="var(--nook-surface)" fillOpacity="0.5" />
+                    <text
+                      x={0}
+                      y={4}
+                      textAnchor="middle"
+                      fill="var(--nook-ink)"
+                      fontSize="11"
+                      fontWeight="800"
+                    >
+                      ✦
+                    </text>
+                  </g>
+                );
+              }
               return (
                 <g
                   key={gem.id}
@@ -603,25 +733,32 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
             })}
 
             {/* Current player avatar blip with pulse ring */}
-            <g transform={`translate(${playerXY.x}, ${playerXY.y})`} pointerEvents="none">
-              <circle
-                cx={0}
-                cy={0}
-                r={15}
-                fill="var(--nook-accent)"
-                fillOpacity="0.32"
-                stroke="var(--nook-accent)"
-                strokeWidth="1.5"
-                className="animate-radar-ring"
-                style={{ transformOrigin: '0px 0px' }}
-              />
+            <g
+              transform={`translate(${playerXY.x}, ${playerXY.y})`}
+              pointerEvents="none"
+              opacity={isGhost ? 0.6 : 1}
+            >
+              {!isGhost && (
+                <circle
+                  cx={0}
+                  cy={0}
+                  r={15}
+                  fill="var(--nook-accent)"
+                  fillOpacity="0.32"
+                  stroke="var(--nook-accent)"
+                  strokeWidth="1.5"
+                  className="animate-radar-ring"
+                  style={{ transformOrigin: '0px 0px' }}
+                />
+              )}
               <circle
                 cx={0}
                 cy={0}
                 r={13}
-                fill="var(--nook-accent)"
+                fill={isGhost ? 'var(--nook-dusk)' : 'var(--nook-accent)'}
                 stroke="var(--nook-border)"
                 strokeWidth="2.2"
+                strokeDasharray={isGhost ? '3 2' : undefined}
               />
               <text x={0} y={4.5} textAnchor="middle" fontSize="13">
                 {game.scout.avatar_emoji}
@@ -642,23 +779,28 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
                     {waveTargetExplorer.handle}
                   </span>
                 </div>
-                {waveTargetExplorer.statusFlare && (
-                  <p className="truncate text-[10px] font-semibold text-[var(--nook-muted)]">
-                    {waveTargetExplorer.statusFlare} · Wave +50 XP
-                  </p>
-                )}
+                <p className="truncate text-[10px] font-semibold text-[var(--nook-muted)]">
+                  {waveTargetExplorer.statusFlare ? `${waveTargetExplorer.statusFlare} · ` : ''}
+                  {isGhost
+                    ? 'Ghost Mode on — waves off'
+                    : `~${Math.round(haversineMeters(game.playerCoords, waveTargetExplorer) / 10) * 10}m away · send a wave`}
+                </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {WAVE_EMOJIS.map((emoji) => (
                   <button
                     key={emoji}
                     type="button"
+                    disabled={isGhost}
                     aria-label={`Wave ${emoji} to ${waveTargetExplorer.handle}`}
                     onClick={() => {
-                      void game.sendEmojiWave(waveTargetExplorer, emoji);
+                      const target = waveTargetExplorer;
                       setWaveTargetId(null);
+                      void game.sendEmojiWave(target, emoji).then((ok) => {
+                        setWaveStatus({ handle: target.handle, emoji, ok });
+                      });
                     }}
-                    className="nook-pill flex h-8 w-8 items-center justify-center bg-[var(--nook-surface-alt)] text-sm hover:bg-[var(--nook-amber)]"
+                    className="nook-pill flex h-8 w-8 items-center justify-center bg-[var(--nook-surface-alt)] text-sm hover:bg-[var(--nook-amber)] disabled:opacity-40"
                   >
                     {emoji}
                   </button>
@@ -674,6 +816,17 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
               </div>
             </div>
           )}
+
+          {waveStatus && !waveTargetExplorer && (
+            <div
+              role="status"
+              className="nook-pill font-mono-tabular absolute top-2.5 left-1/2 z-10 -translate-x-1/2 bg-[var(--nook-surface)] px-3 py-1 text-[11px] font-extrabold text-[var(--nook-ink)]"
+            >
+              {waveStatus.ok
+                ? `${waveStatus.emoji} wave sent to ${waveStatus.handle}`
+                : `Couldn't reach ${waveStatus.handle} — try again`}
+            </div>
+          )}
         </div>
 
         {/* Controls bar beneath the map */}
@@ -681,6 +834,17 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
           <div className="nook-pill font-mono-tabular inline-flex items-center gap-1.5 bg-[var(--nook-surface-alt)] px-2.5 py-1 text-[10px] font-extrabold text-[var(--nook-ink)]">
             <NookIcon name="fog-clear" size={14} />
             <span>FOG CLEARED {game.fogClearedPct}%</span>
+          </div>
+          <div
+            className="nook-pill font-mono-tabular inline-flex items-center gap-1 bg-[var(--nook-surface-alt)] px-2.5 py-1 text-[10px] font-extrabold text-[var(--nook-ink)]"
+            title={
+              game.connectionStatus === 'unconfigured'
+                ? 'Demo mode: ambient explorers'
+                : 'Explorers live in this city via Realtime Presence'
+            }
+          >
+            <NookIcon name="crossed" size={13} />
+            <span>{liveExplorerCount} NEARBY</span>
           </div>
 
           <div className="flex items-center gap-1">
@@ -752,7 +916,7 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
             Nearby Hidden Spots ({nearbyGems.length})
           </h3>
           <span className="text-[11px] font-semibold text-[var(--nook-muted)]">
-            Tap map to walk
+            {game.gpsEnabled ? 'GPS tracking' : 'Tap map to walk'}
           </span>
         </div>
 

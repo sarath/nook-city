@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { UseNookGameResult } from '../../hooks/useNookGame';
 import { CITY_LIST } from '../../lib/cities';
 import type { ActiveTab, CityName, NookTheme } from '../../types/nook';
@@ -36,8 +36,46 @@ export function NookShell({ game, children }: NookShellProps) {
   const [guideOpen, setGuideOpen] = useState(false);
 
   const isConnected = game.connectionStatus === 'connected';
-  const liveCount = game.explorers.length + 1;
+  const isDemo = game.connectionStatus === 'unconfigured';
+  // Me (unless ghosted) + everyone on this city's Presence channel.
+  const liveCount = game.explorers.length + (game.scout.ghost_mode ? 0 : 1);
   const toast = game.crossedPathsToast;
+  const wave = game.incomingWave;
+  const [waveBackSent, setWaveBackSent] = useState<string | null>(null);
+
+  // Toasts dismiss themselves.
+  const { dismissCrossedPathsToast, dismissIncomingWave } = game;
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(dismissCrossedPathsToast, 9000);
+    return () => window.clearTimeout(timer);
+  }, [toast, dismissCrossedPathsToast]);
+  useEffect(() => {
+    if (!wave) return;
+    setWaveBackSent(null);
+    const timer = window.setTimeout(dismissIncomingWave, 9000);
+    return () => window.clearTimeout(timer);
+  }, [wave, dismissIncomingWave]);
+
+  // The other scout on a Crossed Paths event (for the 1-tap wave back).
+  const toastOther = toast
+    ? toast.scout_a_id === game.scout.id
+      ? { scoutId: toast.scout_b_id, handle: toast.scout_b_handle }
+      : { scoutId: toast.scout_a_id, handle: toast.scout_a_handle }
+    : null;
+  const ambientToastTarget =
+    toastOther && !toastOther.scoutId
+      ? game.explorers.find((e) => e.handle === toastOther.handle) ?? null
+      : null;
+  const toastWaveTarget = toastOther
+    ? { scoutId: toastOther.scoutId ?? ambientToastTarget?.scoutId ?? null, handle: toastOther.handle }
+    : null;
+
+  const sendWave = (target: { scoutId: string | null; handle: string }, emoji: string, key: string) => {
+    void game.sendEmojiWave(target, emoji).then((ok) => {
+      setWaveBackSent(ok ? `${key}:${emoji}` : `${key}:failed`);
+    });
+  };
 
   const handleCloseGuide = () => {
     setGuideOpen(false);
@@ -86,7 +124,7 @@ export function NookShell({ game, children }: NookShellProps) {
                   backgroundColor: isConnected ? 'var(--nook-moss)' : 'var(--nook-amber)',
                 }}
               />
-              <span>{`${liveCount} live`}</span>
+              <span>{isDemo ? `${liveCount} demo` : `${liveCount} live`}</span>
             </div>
           </div>
 
@@ -158,34 +196,117 @@ export function NookShell({ game, children }: NookShellProps) {
         </header>
 
         {/* Crossed Paths Toast */}
-        {toast && (
-          <div className="pointer-events-none sticky top-[86px] z-30 px-3 pt-2">
-            <div
-              role="status"
-              className="nook-card pointer-events-auto flex items-center justify-between gap-2 bg-[var(--nook-surface)] px-3 py-2.5 ring-2 ring-[var(--nook-accent)]"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-[var(--nook-border)] bg-[var(--nook-amber)] text-base">
-                  {toast.emoji_wave}
-                </span>
-                <div className="min-w-0">
-                  <p className="font-mono-tabular text-[10px] font-black tracking-wider text-[var(--nook-accent)]">
-                    ✦ CROSSED PATHS +50 XP
-                  </p>
-                  <p className="truncate text-xs font-extrabold text-[var(--nook-ink)]">
-                    {`${toast.scout_a_handle} × ${toast.scout_b_handle} ${toast.emoji_wave}`}
-                  </p>
+        {(toast || wave) && (
+          <div className="pointer-events-none sticky top-[86px] z-30 space-y-2 px-3 pt-2">
+            {toast && (
+              <div
+                role="status"
+                className="nook-card pointer-events-auto bg-[var(--nook-surface)] px-3 py-2.5 ring-2 ring-[var(--nook-accent)]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-[var(--nook-border)] bg-[var(--nook-amber)] text-[var(--nook-ink)]">
+                      <NookIcon name="crossed" size={18} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-mono-tabular text-[10px] font-black tracking-wider text-[var(--nook-accent)]">
+                        {`✦ CROSSED PATHS +${toast.bonus_xp || 50} XP`}
+                      </p>
+                      <p className="truncate text-xs font-extrabold text-[var(--nook-ink)]">
+                        {`${toast.scout_a_handle} × ${toast.scout_b_handle}${toast.gem_id ? ' · same gem' : ''}`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={game.dismissCrossedPathsToast}
+                    aria-label="Dismiss crossed paths toast"
+                    className="nook-pill flex h-6 w-6 shrink-0 items-center justify-center bg-[var(--nook-surface-alt)] text-xs font-black text-[var(--nook-ink)]"
+                  >
+                    ×
+                  </button>
+                </div>
+                {toastWaveTarget?.scoutId && !game.scout.ghost_mode && (
+                  <div className="mt-2 flex items-center gap-1.5">
+                    {waveBackSent?.startsWith(`cp:${toast.id}:`) ? (
+                      <span className="text-[11px] font-bold text-[var(--nook-muted)]">
+                        {waveBackSent.endsWith(':failed')
+                          ? 'Wave didn’t go through'
+                          : `${waveBackSent.split(':').pop()} sent to ${toastWaveTarget.handle}`}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-[11px] font-bold text-[var(--nook-muted)]">
+                          High-five:
+                        </span>
+                        {['🙌', '👋', '☕', '⚡'].map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            aria-label={`Wave ${emoji} to ${toastWaveTarget.handle}`}
+                            onClick={() => sendWave(toastWaveTarget, emoji, `cp:${toast.id}`)}
+                            className="nook-pill flex h-7 w-7 items-center justify-center bg-[var(--nook-surface-alt)] text-sm hover:bg-[var(--nook-amber)]"
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {wave && (
+              <div
+                role="status"
+                className="nook-card pointer-events-auto flex items-center justify-between gap-2 bg-[var(--nook-surface)] px-3 py-2.5 ring-2 ring-[var(--nook-amber)]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-[var(--nook-border)] bg-[var(--nook-amber)] text-base">
+                    {wave.emoji}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-mono-tabular text-[10px] font-black tracking-wider text-[var(--nook-muted)]">
+                      WAVE
+                    </p>
+                    <p className="truncate text-xs font-extrabold text-[var(--nook-ink)]">
+                      {`${wave.fromAvatar} ${wave.fromHandle} waved ${wave.emoji}`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {!game.scout.ghost_mode &&
+                    (waveBackSent?.startsWith(`w:${wave.id}:`) ? (
+                      <span className="text-[11px] font-bold text-[var(--nook-muted)]">
+                        {waveBackSent.endsWith(':failed') ? 'Failed' : 'Sent!'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendWave(
+                            { scoutId: wave.fromScoutId, handle: wave.fromHandle },
+                            '👋',
+                            `w:${wave.id}`,
+                          )
+                        }
+                        className="nook-pill bg-[var(--nook-accent)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--nook-accent-ink)]"
+                      >
+                        👋 Wave back
+                      </button>
+                    ))}
+                  <button
+                    type="button"
+                    onClick={game.dismissIncomingWave}
+                    aria-label="Dismiss wave"
+                    className="nook-pill flex h-6 w-6 items-center justify-center bg-[var(--nook-surface-alt)] text-xs font-black text-[var(--nook-ink)]"
+                  >
+                    ×
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={game.dismissCrossedPathsToast}
-                aria-label="Dismiss crossed paths toast"
-                className="nook-pill flex h-6 w-6 shrink-0 items-center justify-center bg-[var(--nook-surface-alt)] text-xs font-black text-[var(--nook-ink)]"
-              >
-                ×
-              </button>
-            </div>
+            )}
           </div>
         )}
 

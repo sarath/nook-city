@@ -27,6 +27,57 @@ export interface CityConfig {
 }
 
 export const CITIES: Record<CityName, CityConfig> = {
+  'New York': {
+    name: 'New York',
+    country: 'USA',
+    tagline: 'Pocket-park waterfalls, whispering arches & basement sake bars',
+    center: { lat: 40.7549, lng: -73.9790 },
+    bounds: {
+      minLat: 40.7455,
+      maxLat: 40.7665,
+      minLng: -73.9930,
+      maxLng: -73.9640,
+    },
+    districts: [
+      'Midtown East',
+      'Turtle Bay',
+      'Bryant Park',
+      'Theater District',
+      'Midtown West',
+      "Hell's Kitchen",
+      'Midtown South',
+    ],
+    // East River along the lower-right edge (Tudor City / UN shoreline)
+    waterPath: 'M 266 360 L 329 285 L 360 232 L 360 360 Z',
+    // Projected from real intersections: avenues run NNE at the Manhattan grid's
+    // ~29° tilt, cross streets run WNW–ESE, Broadway cuts the diagonal.
+    streetPaths: [
+      'M 255 360 L 360 173', // 1st Ave
+      'M 210 360 L 360 93', // 2nd Ave
+      'M 171 360 L 360 23', // 3rd Ave
+      'M 145 360 L 346 0', // Lexington Ave
+      'M 122 360 L 324 0', // Park Ave
+      'M 93 360 L 295 0', // Madison Ave
+      'M 68 360 L 270 0', // 5th Ave
+      'M 16 360 L 218 0', // 6th Ave
+      'M 0 296 L 166 0', // 7th Ave
+      'M 0 213 L 119 0', // 8th Ave
+      'M 0 89 L 50 0', // 9th Ave
+      'M 0 237 L 222 360', // 34th St
+      'M 0 182 L 320 358', // 38th St
+      'M 0 126 L 344 316', // 42nd St
+      'M 0 69 L 360 269', // 46th St
+      'M 0 14 L 360 212', // 50th St
+      'M 76 0 L 360 157', // 54th St
+      'M 152 0 L 360 115', // 57th St
+      'M 46 360 L 61 278 L 89 138 L 129 0', // Broadway: Herald Sq → Times Sq → Columbus Circle
+    ],
+    touristTrapZones: [
+      { name: 'Times Square Costume Gauntlet', lat: 40.7580, lng: -73.9855, radiusMeters: 130 },
+      { name: 'Rockefeller Center Rink Rail', lat: 40.7587, lng: -73.9787, radiusMeters: 90 },
+      { name: 'Empire State Building Line', lat: 40.7484, lng: -73.9857, radiusMeters: 90 },
+    ],
+  },
   Lisbon: {
     name: 'Lisbon',
     country: 'Portugal',
@@ -110,7 +161,10 @@ export const CITIES: Record<CityName, CityConfig> = {
   },
 };
 
-export const CITY_LIST: readonly CityName[] = ['Lisbon', 'Kyoto', 'San Francisco'];
+export const CITY_LIST: readonly CityName[] = ['New York', 'Lisbon', 'Kyoto', 'San Francisco'];
+
+/** City new players start in (first entry of CITY_LIST). */
+export const DEFAULT_CITY: CityName = 'New York';
 
 export const STATUS_FLARES: readonly string[] = [
   '☕ Espresso hunt',
@@ -216,6 +270,36 @@ export interface DemoBlipsSeed {
 }
 
 export const AMBIENT_EXPLORER_BLIPS: readonly DemoBlipsSeed[] = [
+  {
+    id: 'ambient-nyc-1',
+    handle: '@mta_maya',
+    avatarEmoji: '🚇',
+    accentColor: '#2653EB',
+    city: 'New York',
+    lat: 40.7524,
+    lng: -73.9772,
+    statusFlare: '🌙 Night glow',
+    trailBreadcrumbs: [
+      { lat: 40.7516, lng: -73.9753 },
+      { lat: 40.7520, lng: -73.9763 },
+      { lat: 40.7524, lng: -73.9772 },
+    ],
+  },
+  {
+    id: 'ambient-nyc-2',
+    handle: '@bodega_bea',
+    avatarEmoji: '🐈',
+    accentColor: '#F2B705',
+    city: 'New York',
+    lat: 40.7622,
+    lng: -73.9812,
+    statusFlare: '🌮 Street food trail',
+    trailBreadcrumbs: [
+      { lat: 40.7615, lng: -73.9791 },
+      { lat: 40.7618, lng: -73.9802 },
+      { lat: 40.7622, lng: -73.9812 },
+    ],
+  },
   {
     id: 'ambient-1',
     handle: '@mika_roam',

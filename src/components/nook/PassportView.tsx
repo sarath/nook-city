@@ -1,22 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { UseNookGameResult } from '../../hooks/useNookGame';
+import { CITIES } from '../../lib/cities';
 import { formatRelativeTime } from '../../lib/nookUtils';
+import {
+  buildPhotoLog,
+  computePassportStamps,
+  effectiveWeeklyXp,
+  isPhotoBy,
+  PASSPORT_STAMP_TOTAL,
+  type PassportPhoto,
+} from '../../lib/passport';
 import { supabaseConfigInfo } from '../../lib/supabase';
-import type { Gem } from '../../types/nook';
-import { NookIcon, type NookIconName } from '../icons/NookIcons';
+import type { CityName, SnapMode } from '../../types/nook';
+import { NookIcon } from '../icons/NookIcons';
 import { GemPhotoFrame } from './NookPrimitives';
 
 const AVATAR_EMOJIS = ['🧭', '🦊', '🌿', '📷', '🏮', '🐈', '☕', '⚡'] as const;
+const CITY_NAMES = Object.keys(CITIES) as CityName[];
 
-type PolaroidFilter = 'all' | 'mine' | 'graduated';
+type PolaroidFilter = 'mine' | 'city' | 'graduated';
+type BookCity = CityName | 'all';
 
-interface StampDef {
-  id: string;
-  label: string;
-  icon: NookIconName;
-  unlocked: boolean;
-  hint: string;
-}
+const MODE_LABEL: Record<SnapMode, string> = {
+  discovery: 'Discovery',
+  angle_match: 'Angle match',
+  remix: 'Remix',
+};
 
 const CONNECTION_META: Record<
   UseNookGameResult['connectionStatus'],
@@ -32,19 +41,24 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
   const [handleDraft, setHandleDraft] = useState(game.scout.handle);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [polaroidFilter, setPolaroidFilter] = useState<PolaroidFilter>('all');
+  const [handleError, setHandleError] = useState<string | null>(null);
+  const [polaroidFilter, setPolaroidFilter] = useState<PolaroidFilter>('mine');
+  const [pickedBookCity, setPickedBookCity] = useState<BookCity | null>(null);
   const [telemetryOpen, setTelemetryOpen] = useState(false);
+  const bookCity: BookCity = pickedBookCity ?? game.city;
 
   useEffect(() => {
     setHandleDraft(game.scout.handle);
   }, [game.scout.handle]);
 
-  const myAllGems = useMemo(
-    () =>
-      game.allGems.filter(
-        (g) => g.scout_id === game.scout.id || g.scout_handle === game.scout.handle,
-      ),
-    [game.allGems, game.scout.handle, game.scout.id],
+  // Every photo in the game (snaps + discovery photos), then mine
+  const allPhotos = useMemo(
+    () => buildPhotoLog(game.snaps, game.allGems),
+    [game.allGems, game.snaps],
+  );
+  const myPhotos = useMemo(
+    () => allPhotos.filter((p) => isPhotoBy(p, game.scout)),
+    [allPhotos, game.scout],
   );
 
   const completedTrailsCount = useMemo(
@@ -52,127 +66,48 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
     [game.trailRuns],
   );
 
-  const stamps = useMemo<StampDef[]>(() => {
-    const categories = new Set(myAllGems.map((g) => g.category));
-    return [
-      {
-        id: 'first-find',
-        label: 'First Find',
-        icon: 'first-find',
-        unlocked: myAllGems.length > 0,
-        hint: 'Snap any hidden gem',
-      },
-      {
-        id: 'espresso',
-        label: 'Espresso Scout',
-        icon: 'espresso',
-        unlocked: categories.has('espresso'),
-        hint: 'Find an espresso nook',
-      },
-      {
-        id: 'street-cat',
-        label: 'Street Cat',
-        icon: 'street-cat',
-        unlocked: categories.has('street-cat'),
-        hint: 'Spot a street cat',
-      },
-      {
-        id: 'alley',
-        label: 'Alley Runner',
-        icon: 'alley',
-        unlocked: categories.has('alley'),
-        hint: 'Discover a secret alley',
-      },
-      {
-        id: 'mural',
-        label: 'Mural Hunter',
-        icon: 'mural',
-        unlocked: categories.has('mural'),
-        hint: 'Capture a street mural',
-      },
-      {
-        id: 'courtyard',
-        label: 'Courtyard Key',
-        icon: 'courtyard',
-        unlocked: categories.has('courtyard'),
-        hint: 'Find a hidden courtyard',
-      },
-      {
-        id: 'bookshop',
-        label: 'Bookworm',
-        icon: 'bookshop',
-        unlocked: categories.has('bookshop'),
-        hint: 'Log an indie bookshop',
-      },
-      {
-        id: 'rooftop',
-        label: 'Skyline',
-        icon: 'rooftop',
-        unlocked: categories.has('rooftop'),
-        hint: 'Snap a quiet overlook',
-      },
-      {
-        id: 'noodles',
-        label: 'Night Noodles',
-        icon: 'noodles',
-        unlocked: categories.has('noodles'),
-        hint: 'Find late-night broth',
-      },
-      {
-        id: 'crossed-paths',
-        label: 'Crossed Paths',
-        icon: 'crossed',
-        unlocked: game.scout.crossed_paths_count > 0,
-        hint: 'Cross paths with a scout',
-      },
-      {
-        id: 'fog-breaker',
-        label: 'Fog Breaker',
-        icon: 'fog-clear',
-        unlocked: game.fogClearedPct >= 25,
-        hint: 'Clear 25% of city fog',
-      },
-      {
-        id: 'no-traps',
-        label: 'No Tourist Traps',
-        icon: 'no-traps',
-        unlocked: game.scout.xp_total >= 200,
-        hint: 'Earn 200+ total XP',
-      },
-    ];
-  }, [game.fogClearedPct, game.scout.crossed_paths_count, game.scout.xp_total, myAllGems]);
+  const stamps = useMemo(() => computePassportStamps(myPhotos, bookCity), [bookCity, myPhotos]);
+  const unlockedCount = stamps.filter((s) => s.unlocked).length;
 
-  const unlockedCount = useMemo(
-    () => stamps.filter((s) => s.unlocked).length,
-    [stamps],
+  const bookPhotos = useMemo(
+    () => (bookCity === 'all' ? myPhotos : myPhotos.filter((p) => p.gem.city === bookCity)),
+    [bookCity, myPhotos],
   );
-
-  const cityMySnaps = useMemo(
-    () =>
-      game.gems.filter(
-        (g) => g.scout_id === game.scout.id || g.scout_handle === game.scout.handle,
-      ),
-    [game.gems, game.scout.handle, game.scout.id],
+  const cityPhotos = useMemo(
+    () => (bookCity === 'all' ? allPhotos : allPhotos.filter((p) => p.gem.city === bookCity)),
+    [allPhotos, bookCity],
   );
+  const graduatedPhotos = useMemo(() => {
+    // One card per graduated gem (its discovery photo)
+    const seen = new Set<string>();
+    return cityPhotos.filter((p) => {
+      if (p.gem.status !== 'found_out' || seen.has(p.gemId)) return false;
+      seen.add(p.gemId);
+      return true;
+    });
+  }, [cityPhotos]);
 
-  const cityGraduated = useMemo(
-    () => game.gems.filter((g) => g.status === 'found_out'),
-    [game.gems],
-  );
+  const filteredPolaroids = useMemo<PassportPhoto[]>(() => {
+    if (polaroidFilter === 'graduated') return graduatedPhotos;
+    if (polaroidFilter === 'city') return cityPhotos;
+    return bookPhotos;
+  }, [bookPhotos, cityPhotos, graduatedPhotos, polaroidFilter]);
 
-  const filteredPolaroids = useMemo<Gem[]>(() => {
-    if (polaroidFilter === 'mine') return cityMySnaps;
-    if (polaroidFilter === 'graduated') return cityGraduated;
-    return game.gems;
-  }, [cityGraduated, cityMySnaps, game.gems, polaroidFilter]);
+  const myPhotoXp = useMemo(() => bookPhotos.reduce((sum, p) => sum + Math.max(0, p.xp), 0), [bookPhotos]);
+  const weeklyXp = effectiveWeeklyXp(game.scout);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = handleDraft.trim();
     if (!trimmed || savingProfile) return;
     setSavingProfile(true);
+    setHandleError(null);
     try {
-      await game.updateScoutProfile({ handle: trimmed });
+      const res = await game.updateScoutProfile({ handle: trimmed });
+      if (!res.ok) {
+        setHandleError(res.error ?? 'Could not save handle.');
+        return;
+      }
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 1800);
     } finally {
@@ -180,13 +115,15 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
     }
   };
 
-  const handleOpenGem = (gem: Gem) => {
-    game.setSelectedGemId(gem.id);
+  const handleOpenPhoto = (photo: PassportPhoto) => {
+    if (photo.gem.city !== game.city) game.setCity(photo.gem.city);
+    game.setSelectedGemId(photo.gemId);
     game.setActiveTab('radar');
   };
 
   const connMeta = CONNECTION_META[game.connectionStatus];
   const cityChannel = `nook:city:${game.city.toLowerCase().replace(/\s+/g, '-')}`;
+  const bookLabel = bookCity === 'all' ? 'every city' : bookCity;
 
   return (
     <div className="space-y-4 pb-6">
@@ -237,9 +174,7 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
                   aria-pressed={selected}
                   className="nook-pill flex h-9 items-center justify-center text-base transition-transform"
                   style={{
-                    backgroundColor: selected
-                      ? 'var(--nook-amber)'
-                      : 'var(--nook-surface-alt)',
+                    backgroundColor: selected ? 'var(--nook-amber)' : 'var(--nook-surface-alt)',
                     transform: selected ? 'translateY(-1px)' : undefined,
                   }}
                 >
@@ -259,9 +194,14 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
             id="scout-handle-input"
             type="text"
             value={handleDraft}
-            onChange={(e) => setHandleDraft(e.target.value)}
+            onChange={(e) => {
+              setHandleDraft(e.target.value);
+              setHandleError(null);
+            }}
             maxLength={24}
             placeholder="@scout_name"
+            aria-invalid={handleError ? true : undefined}
+            aria-describedby={handleError ? 'scout-handle-error' : undefined}
             className="font-mono-tabular min-w-0 flex-1 rounded-xl border-2 border-[var(--nook-border)] bg-[var(--nook-surface-alt)] px-3 py-1.5 text-sm font-bold text-[var(--nook-ink)] outline-none focus:border-[var(--nook-accent)]"
           />
           <button
@@ -276,6 +216,11 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
             {savingProfile ? 'Saving...' : savedNotice ? 'Saved!' : 'Save'}
           </button>
         </form>
+        {handleError && (
+          <p id="scout-handle-error" role="alert" className="mt-1.5 text-[11px] font-bold text-[var(--nook-accent)]">
+            {handleError}
+          </p>
+        )}
 
         {/* Status Flare + Crossed Paths */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -287,15 +232,23 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
             <NookIcon name="crossed" size={13} />
             <span>{game.scout.crossed_paths_count} Crossed Paths</span>
           </span>
+          {completedTrailsCount > 0 && (
+            <span className="nook-pill font-mono-tabular inline-flex items-center gap-1.5 bg-[var(--nook-surface-alt)] px-2.5 py-1 text-[11px] font-bold">
+              <NookIcon name="trail" size={13} />
+              <span>
+                {completedTrailsCount} trail{completedTrailsCount === 1 ? '' : 's'} done
+              </span>
+            </span>
+          )}
         </div>
 
         {/* 4 Key Tabular Stats */}
         <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: 'TOTAL XP', value: game.scout.xp_total.toLocaleString() },
-            { label: 'WEEKLY XP', value: game.scout.xp_weekly.toLocaleString() },
+            { label: 'THIS WEEK', value: weeklyXp.toLocaleString() },
             { label: 'ROYALTIES', value: game.scout.detour_royalties.toLocaleString() },
-            { label: 'FOG CLEARED %', value: `${game.fogClearedPct}%` },
+            { label: 'FOG CLEARED', value: `${game.fogClearedPct}%` },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -316,38 +269,59 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
       <section className="nook-card p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-extrabold tracking-tight">
-              Collectible Sticker Book
-            </h3>
+            <h3 className="text-sm font-extrabold tracking-tight">Collectible Sticker Book</h3>
             <p className="text-[11px] text-[var(--nook-muted)]">
-              Snap hidden categories &amp; clear fog to ink all 12 stamps
+              Stamps ink from your real snaps in {bookLabel}
             </p>
           </div>
-          <div className="text-right">
-            <span className="nook-pill font-mono-tabular inline-block bg-[var(--nook-amber)] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1C1B18]">
-              {unlockedCount}/12
-            </span>
-            {completedTrailsCount > 0 && (
-              <p className="font-mono-tabular mt-1 text-[10px] font-bold text-[var(--nook-muted)]">
-                {completedTrailsCount} trail{completedTrailsCount === 1 ? '' : 's'} done
-              </p>
-            )}
-          </div>
+          <span className="nook-pill font-mono-tabular inline-block bg-[var(--nook-amber)] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1C1B18]">
+            {unlockedCount}/{PASSPORT_STAMP_TOTAL}
+          </span>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Passport city">
+          {([...CITY_NAMES, 'all'] as BookCity[]).map((c) => {
+            const active = bookCity === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPickedBookCity(c === game.city ? null : c)}
+                className="nook-pill px-2.5 py-1 text-[11px] font-extrabold"
+                style={{
+                  backgroundColor: active ? 'var(--nook-ink)' : 'var(--nook-surface-alt)',
+                  color: active ? 'var(--nook-bg)' : 'var(--nook-ink)',
+                }}
+              >
+                {c === 'all' ? 'All cities' : c}
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-3 grid grid-cols-4 gap-2">
           {stamps.map((stamp) => (
             <div
               key={stamp.id}
-              title={stamp.hint}
-              className="flex flex-col items-center justify-center rounded-xl px-1.5 py-2.5 text-center transition-all"
+              title={
+                stamp.unlocked && stamp.unlockedAt
+                  ? `${stamp.label} · first inked ${formatRelativeTime(stamp.unlockedAt)}`
+                  : stamp.hint
+              }
+              aria-label={`${stamp.label}: ${stamp.unlocked ? `unlocked, ${stamp.count} snap${stamp.count === 1 ? '' : 's'}` : `locked — ${stamp.hint}`}`}
+              className="relative flex flex-col items-center justify-center rounded-xl px-1.5 py-2.5 text-center transition-all"
               style={
                 stamp.unlocked
                   ? {
-                      backgroundColor: 'rgba(255, 90, 54, 0.16)',
-                      border: '2px solid var(--nook-border)',
+                      backgroundColor:
+                        stamp.id === 'no-traps' ? 'var(--nook-trap-bg)' : 'rgba(255, 90, 54, 0.16)',
+                      border:
+                        stamp.id === 'no-traps'
+                          ? '2px dashed var(--nook-border)'
+                          : '2px solid var(--nook-border)',
                       boxShadow: '0 2px 0 var(--nook-shadow)',
-                      color: 'var(--nook-ink)',
+                      color: stamp.id === 'no-traps' ? 'var(--nook-trap-ink)' : 'var(--nook-ink)',
                     }
                   : {
                       backgroundColor: 'transparent',
@@ -357,9 +331,14 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
                     }
               }
             >
+              {stamp.unlocked && stamp.count > 1 && (
+                <span className="font-mono-tabular absolute right-1 top-1 rounded-full border border-[var(--nook-border)] bg-[var(--nook-amber)] px-1 text-[8px] font-extrabold leading-tight text-[#1C1B18]">
+                  ×{stamp.count}
+                </span>
+              )}
               <NookIcon name={stamp.icon} size={22} />
               <span className="mt-1.5 line-clamp-2 text-[10px] font-extrabold leading-tight">
-                {stamp.label}
+                {stamp.unlocked ? stamp.label : `${stamp.label.split(' ')[0]} ???`}
               </span>
             </div>
           ))}
@@ -370,11 +349,11 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
       <section className="nook-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-extrabold tracking-tight">
-              Polaroid Collection
-            </h3>
+            <h3 className="text-sm font-extrabold tracking-tight">Polaroid Collection</h3>
             <p className="text-[11px] text-[var(--nook-muted)]">
-              Tap any card to locate it on the {game.city} radar
+              {bookPhotos.length} snap{bookPhotos.length === 1 ? '' : 's'} ·{' '}
+              <span className="font-mono-tabular">{myPhotoXp.toLocaleString()} XP</span> earned in{' '}
+              {bookLabel} · tap to open on the radar
             </p>
           </div>
         </div>
@@ -382,12 +361,9 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
         <div className="mt-3 flex flex-wrap gap-1.5">
           {(
             [
-              { id: 'all', label: `All City (${game.gems.length})` },
-              { id: 'mine', label: `My Snaps (${cityMySnaps.length})` },
-              {
-                id: 'graduated',
-                label: `Graduated (Found Out) (${cityGraduated.length})`,
-              },
+              { id: 'mine', label: `My Snaps (${bookPhotos.length})` },
+              { id: 'city', label: `All Photos (${cityPhotos.length})` },
+              { id: 'graduated', label: `Found Out (${graduatedPhotos.length})` },
             ] as const
           ).map((tab) => {
             const active = polaroidFilter === tab.id;
@@ -395,12 +371,11 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setPolaroidFilter(tab.id)}
                 className="nook-pill px-3 py-1 text-[11px] font-extrabold"
                 style={{
-                  backgroundColor: active
-                    ? 'var(--nook-accent)'
-                    : 'var(--nook-surface-alt)',
+                  backgroundColor: active ? 'var(--nook-accent)' : 'var(--nook-surface-alt)',
                   color: active ? 'var(--nook-accent-ink)' : 'var(--nook-ink)',
                 }}
               >
@@ -414,10 +389,10 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
           <div className="mt-3 rounded-xl border-2 border-dashed border-[var(--nook-border)] bg-[var(--nook-surface-alt)] px-4 py-6 text-center">
             <p className="text-xs font-bold text-[var(--nook-muted)]">
               {polaroidFilter === 'mine'
-                ? `No snaps logged in ${game.city} yet — open the shutter to claim a first discovery.`
+                ? `No snaps logged in ${bookLabel} yet — open the shutter to claim a first discovery.`
                 : polaroidFilter === 'graduated'
-                  ? `No spots in ${game.city} have graduated to Found Out yet.`
-                  : `No gems found in ${game.city} yet.`}
+                  ? `No spots in ${bookLabel} have graduated to Found Out yet.`
+                  : `No photos in ${bookLabel} yet.`}
             </p>
             {polaroidFilter === 'mine' && (
               <button
@@ -432,24 +407,35 @@ export function PassportView({ game }: { game: UseNookGameResult }) {
           </div>
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-3">
-            {filteredPolaroids.map((gem) => (
+            {filteredPolaroids.slice(0, 60).map((photo) => (
               <button
-                key={gem.id}
+                key={photo.id}
                 type="button"
-                onClick={() => handleOpenGem(gem)}
+                onClick={() => handleOpenPhoto(photo)}
                 className="nook-card flex flex-col p-2 pb-2.5 text-left transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
               >
-                <GemPhotoFrame gem={gem} heightClass="h-28" />
+                <GemPhotoFrame
+                  gem={{ ...photo.gem, photo_url: photo.photoUrl, total_xp: photo.xp }}
+                  heightClass="h-28"
+                />
                 <p className="mt-2 line-clamp-1 text-xs font-extrabold leading-snug text-[var(--nook-ink)]">
-                  {gem.title}
+                  {photo.gem.title}
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-1 text-[10px] font-bold text-[var(--nook-muted)]">
-                  <span className="truncate">{gem.district}</span>
-                  <span className="font-mono-tabular inline-flex shrink-0 items-center gap-0.5 text-[var(--nook-moss)]">
-                    <NookIcon name="detour-up" size={11} />
-                    {gem.detour_votes}
+                  <span className="truncate">
+                    {polaroidFilter === 'mine'
+                      ? `${MODE_LABEL[photo.mode]} · ${photo.gem.district}`
+                      : `${photo.scoutHandle} · ${photo.gem.district}`}
+                  </span>
+                  <span className="font-mono-tabular shrink-0">
+                    {formatRelativeTime(photo.createdAt)}
                   </span>
                 </div>
+                {photo.vibeTags.length > 0 && (
+                  <p className="mt-1 line-clamp-1 text-[9px] font-bold text-[var(--nook-moss)]">
+                    {photo.vibeTags.slice(0, 2).join(' · ')}
+                  </p>
+                )}
               </button>
             ))}
           </div>

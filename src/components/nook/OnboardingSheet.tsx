@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { UseNookGameResult } from '../../hooks/useNookGame';
-import type { NookTheme } from '../../types/nook';
+import { CITIES } from '../../lib/cities';
+import { isHandleTaken, normalizeHandle, validateHandle } from '../../lib/passport';
+import type { CityName, NookTheme } from '../../types/nook';
 import { NookIcon } from '../icons/NookIcons';
 
 interface OnboardingSheetProps {
@@ -62,12 +64,23 @@ const RULE_BADGES = [
 
 export function OnboardingSheet({ game, open, onClose }: OnboardingSheetProps) {
   const [handleInput, setHandleInput] = useState(game.scout.handle);
+  const [handleDirty, setHandleDirty] = useState(false);
+  const [handleError, setHandleError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
+  // Follow the real scout handle (it arrives async from Supabase) until the user types.
   useEffect(() => {
-    if (open) {
+    if (open && !handleDirty) {
       setHandleInput(game.scout.handle);
     }
-  }, [open, game.scout.handle]);
+  }, [open, game.scout.handle, handleDirty]);
+
+  useEffect(() => {
+    if (!open) {
+      setHandleDirty(false);
+      setHandleError(null);
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -84,21 +97,51 @@ export function OnboardingSheet({ game, open, onClose }: OnboardingSheetProps) {
     return null;
   }
 
-  const commitHandle = () => {
+  /** Claims the typed handle (unique, persisted). Resolves false when it must be fixed. */
+  const commitHandle = async (): Promise<boolean> => {
     const trimmed = handleInput.trim();
-    if (!trimmed) {
+    if (!trimmed || !handleDirty) {
       setHandleInput(game.scout.handle);
-      return;
+      return true;
     }
-    const normalized = trimmed.startsWith('@') ? trimmed : `@${trimmed}`;
-    if (normalized !== game.scout.handle) {
-      void game.updateScoutProfile({ handle: normalized });
+    setSaving(true);
+    try {
+      const res = await game.updateScoutProfile({ handle: trimmed });
+      if (!res.ok) {
+        setHandleError(res.error ?? 'Could not save that handle.');
+        return false;
+      }
+      setHandleError(null);
+      setHandleDirty(false);
+      return true;
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleStart = () => {
-    commitHandle();
-    onClose();
+  const handleStart = async () => {
+    if (saving) return;
+    const trimmed = handleInput.trim();
+    if (handleDirty && trimmed) {
+      // Instant local checks (format + handles already loaded) before any network call
+      const normalized = normalizeHandle(trimmed);
+      const localError =
+        validateHandle(normalized) ??
+        (isHandleTaken(normalized, game.scouts, game.scout.id)
+          ? `${normalized} is already taken.`
+          : null);
+      if (localError) {
+        setHandleError(localError);
+        return;
+      }
+      if (game.connectionStatus === 'unconfigured') {
+        // Demo mode: the profile update is local and cannot fail remotely
+        void game.updateScoutProfile({ handle: normalized });
+        onClose();
+        return;
+      }
+    }
+    if (await commitHandle()) onClose();
   };
 
   return (
@@ -109,14 +152,14 @@ export function OnboardingSheet({ game, open, onClose }: OnboardingSheetProps) {
       aria-label="Nook Field Guide"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          handleStart();
+          onClose();
         }
       }}
     >
       <div className="nook-card relative max-h-[92vh] w-full max-w-[432px] overflow-y-auto p-4">
         <button
           type="button"
-          onClick={handleStart}
+          onClick={onClose}
           aria-label="Close Field Guide"
           className="nook-pill absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center bg-[var(--nook-surface)] text-base font-extrabold text-[var(--nook-ink)]"
         >
@@ -178,16 +221,70 @@ export function OnboardingSheet({ game, open, onClose }: OnboardingSheetProps) {
               type="text"
               value={handleInput}
               maxLength={24}
-              onChange={(e) => setHandleInput(e.target.value)}
-              onBlur={commitHandle}
+              onChange={(e) => {
+                setHandleInput(e.target.value);
+                setHandleDirty(true);
+                setHandleError(null);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  commitHandle();
+                  e.preventDefault();
+                  void commitHandle();
                 }
               }}
               placeholder="@scout_name"
+              aria-invalid={handleError ? true : undefined}
+              aria-describedby={handleError ? 'nook-onboarding-handle-error' : undefined}
               className="font-mono-tabular h-9 w-full rounded-xl border-2 border-[var(--nook-border)] bg-[var(--nook-surface)] px-3 text-sm font-bold text-[var(--nook-ink)] outline-none focus:ring-2 focus:ring-[var(--nook-accent)]"
             />
+          </div>
+          {handleError ? (
+            <p
+              id="nook-onboarding-handle-error"
+              role="alert"
+              className="mt-1.5 text-[11px] font-bold text-[var(--nook-accent)]"
+            >
+              {handleError}
+            </p>
+          ) : (
+            <p className="mt-1.5 text-[10px] font-bold text-[var(--nook-muted)]">
+              {game.connectionStatus === 'unconfigured'
+                ? 'Demo mode — saved on this device only.'
+                : 'Unique across nook · saved to your scout on this device.'}
+            </p>
+          )}
+        </div>
+
+        {/* Home City Picker */}
+        <div className="mt-3">
+          <span className="font-mono-tabular block text-[10px] font-extrabold uppercase tracking-wider text-[var(--nook-muted)]">
+            Exploring City
+          </span>
+          <div className="mt-1.5 grid grid-cols-3 gap-2" role="group" aria-label="Exploring city">
+            {(Object.keys(CITIES) as CityName[]).map((cityName) => {
+              const active = game.city === cityName;
+              return (
+                <button
+                  key={cityName}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => game.setCity(cityName)}
+                  title={CITIES[cityName].tagline}
+                  className={`nook-button flex flex-col items-start gap-0.5 p-2 text-left transition-colors ${
+                    active
+                      ? 'bg-[var(--nook-surface-alt)] ring-2 ring-[var(--nook-accent)]'
+                      : 'bg-[var(--nook-surface)] opacity-85 hover:opacity-100'
+                  }`}
+                >
+                  <span className="text-[11px] font-extrabold leading-tight text-[var(--nook-ink)]">
+                    {cityName}
+                  </span>
+                  <span className="font-mono-tabular text-[9px] font-bold text-[var(--nook-muted)]">
+                    {CITIES[cityName].country}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -237,11 +334,12 @@ export function OnboardingSheet({ game, open, onClose }: OnboardingSheetProps) {
         {/* Start Exploring CTA */}
         <button
           type="button"
-          onClick={handleStart}
+          onClick={() => void handleStart()}
+          disabled={saving || game.loading}
           className="nook-button mt-4 flex w-full items-center justify-center gap-2 bg-[var(--nook-accent)] px-4 py-3 text-sm font-black tracking-wide text-[var(--nook-accent-ink)]"
         >
           <NookIcon name="compass" size={18} />
-          <span>Start Exploring</span>
+          <span>{saving ? 'Claiming handle...' : game.loading ? 'Syncing scout...' : 'Start Exploring'}</span>
         </button>
       </div>
     </div>

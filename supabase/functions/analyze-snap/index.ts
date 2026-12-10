@@ -1,3 +1,29 @@
+// analyze-snap — authoritative scoring for nook snaps.
+//
+// Contract (client: src/lib/camera.ts buildAnalyzeSnapRequest / parseAnalyzeSnapResponse):
+//   POST { title, category, city, district, mode, targetGemId, lat, lng,
+//          nearbyGemCount, nearTouristTrap, isFirstDiscovery, blitzMultiplier, hourOfDay,
+//          source, similarity, targetRarityTier, targetStatus, targetSnapCount,
+//          brightness, saturation, edgeDetail, contrast, warmth, highlightRatio,
+//          clippedRatio, darkRatio, flatRatio }
+//   200 { verified, reason?, rarityTier, basePoints, multiplier, blitzMultiplier,
+//         bonusPoints, totalXp, vibeTags, bonusBreakdown, similarity,
+//         isFirstDiscovery, nearbyGemCount, serverChecked }
+//
+// Scoring rules live in ./scoring.ts, a byte-for-byte mirror of src/lib/snapScoring.ts
+// (enforced by src/lib/camera.test.ts). When the service-role env is available the
+// function re-derives gem density, First Discovery, the re-snap target and the active
+// City Blitz from the database instead of trusting the client.
+import {
+  scoreSnap,
+  summarizeNearby,
+  type CaptureSourceKind,
+  type NearbySummary,
+  type ScoringGem,
+  type ScoringSnapMode,
+  type ScoringTarget,
+} from './scoring.ts';
+
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -8,141 +34,163 @@ interface AnalyzeSnapRequest {
   title?: string;
   category?: string;
   city?: string;
-  mode?: 'discovery' | 'angle_match' | 'remix';
+  district?: string;
+  mode?: ScoringSnapMode;
+  targetGemId?: string | null;
+  lat?: number;
+  lng?: number;
   nearbyGemCount?: number;
   nearTouristTrap?: boolean;
   isFirstDiscovery?: boolean;
   blitzMultiplier?: number;
+  hourOfDay?: number;
+  source?: CaptureSourceKind | null;
+  similarity?: number | null;
+  targetRarityTier?: string | null;
+  targetStatus?: string | null;
+  targetSnapCount?: number | null;
   brightness?: number;
   saturation?: number;
   edgeDetail?: number;
-  hourOfDay?: number;
+  contrast?: number | null;
+  warmth?: number | null;
+  highlightRatio?: number | null;
+  clippedRatio?: number | null;
+  darkRatio?: number | null;
+  flatRatio?: number | null;
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+const num = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+
+async function restGet<T>(path: string): Promise<T | null> {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch(`${url}/rest/v1/${path}`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface BlitzRow {
+  bonus_multiplier: number;
+  target_category: string | null;
+  ends_at: string;
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { status: 200, headers: corsHeaders });
   }
-
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-      status: 405,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json({ error: 'Method not allowed' }, 405);
   }
 
+  let payload: AnalyzeSnapRequest;
   try {
-    const payload = (await req.json()) as AnalyzeSnapRequest;
-    const mode = payload.mode ?? 'discovery';
-    const nearbyGemCount = Number(payload.nearbyGemCount ?? 0);
-    const nearTouristTrap = Boolean(payload.nearTouristTrap);
-    const isFirstDiscovery = Boolean(payload.isFirstDiscovery);
-    const blitzMultiplier = Math.max(1, Number(payload.blitzMultiplier ?? 1));
-    const brightness = Number(payload.brightness ?? 0.58);
-    const saturation = Number(payload.saturation ?? 0.62);
-    const edgeDetail = Number(payload.edgeDetail ?? 0.55);
-    const hourOfDay = Number(payload.hourOfDay ?? new Date().getUTCHours());
-
-    // Lightweight anti-cheat scene verification (rejects pitch-black pockets or flat frames)
-    const verified = brightness >= 0.06 && edgeDetail >= 0.05;
-    if (!verified) {
-      return new Response(
-        JSON.stringify({
-          verified: false,
-          reason: 'Frame looks too dark or flat — point at an outdoor detail or local spot.',
-        }),
-        {
-          status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        },
-      );
-    }
-
-    let rarityTier: 'uncharted' | 'hidden_gem' | 'local_pick' | 'tourist_trap' = 'hidden_gem';
-    let basePoints = 50;
-    let multiplier = 2.0;
-
-    if (nearTouristTrap) {
-      rarityTier = 'tourist_trap';
-      basePoints = 10;
-      multiplier = 0.5;
-    } else if (nearbyGemCount === 0 && isFirstDiscovery) {
-      rarityTier = 'uncharted';
-      basePoints = 50;
-      multiplier = 3.0;
-    } else if (nearbyGemCount <= 2) {
-      rarityTier = 'hidden_gem';
-      basePoints = 50;
-      multiplier = 2.0;
-    } else {
-      rarityTier = 'local_pick';
-      basePoints = 50;
-      multiplier = 1.5;
-    }
-
-    const vibeTags: string[] = [];
-    let bonusPoints = 0;
-
-    if (nearTouristTrap) {
-      vibeTags.push('Tourist Trap');
-    } else {
-      vibeTags.push('Zero tourists in frame');
-      bonusPoints += 40;
-
-      if (edgeDetail >= 0.45) {
-        vibeTags.push('Hidden detail');
-        bonusPoints += 25;
-      }
-
-      if (payload.category === 'street-cat') {
-        vibeTags.push('Street cat spotted');
-        bonusPoints += 50;
-      }
-
-      if ((hourOfDay >= 17 && hourOfDay <= 20) || saturation >= 0.68) {
-        vibeTags.push('Golden hour');
-        bonusPoints += 35;
-      } else if (hourOfDay >= 21 || hourOfDay <= 5 || brightness < 0.34) {
-        vibeTags.push('Night glow');
-        bonusPoints += 30;
-      }
-
-      if (isFirstDiscovery) {
-        vibeTags.push('First Discovery');
-      }
-
-      if (mode === 'angle_match') {
-        vibeTags.push('Angle match');
-        bonusPoints += 90;
-      } else if (mode === 'remix') {
-        vibeTags.push('Night/Weather remix');
-        bonusPoints += 65;
-      }
-    }
-
-    const rawXp = Math.round(basePoints * multiplier * blitzMultiplier) + bonusPoints;
-    const totalXp = nearTouristTrap ? 5 : rawXp;
-
-    return new Response(
-      JSON.stringify({
-        verified: true,
-        rarityTier,
-        basePoints,
-        multiplier,
-        blitzMultiplier,
-        bonusPoints,
-        totalXp,
-        vibeTags,
-      }),
-      {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      },
-    );
+    payload = (await req.json()) as AnalyzeSnapRequest;
   } catch {
-    return new Response(JSON.stringify({ error: 'Invalid snap payload' }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json({ error: 'Invalid snap payload' }, 400);
   }
+
+  const mode: ScoringSnapMode =
+    payload.mode === 'angle_match' || payload.mode === 'remix' ? payload.mode : 'discovery';
+  const category = String(payload.category ?? 'alley');
+  const district = String(payload.district ?? '');
+  const city = String(payload.city ?? '');
+  const lat = num(payload.lat);
+  const lng = num(payload.lng);
+  const targetGemId = mode === 'discovery' ? null : (payload.targetGemId ?? null);
+
+  // Client-reported context (fallback when the DB is unreachable).
+  let nearby: NearbySummary = {
+    nearbyGemCount: Math.max(0, Math.floor(num(payload.nearbyGemCount) ?? 0)),
+    crowded: false,
+    isFirstDiscovery: mode === 'discovery' && Boolean(payload.isFirstDiscovery),
+  };
+  nearby.crowded = nearby.nearbyGemCount >= 6;
+  let target: ScoringTarget | null =
+    mode === 'discovery'
+      ? null
+      : {
+          rarity_tier: payload.targetRarityTier ?? undefined,
+          status: payload.targetStatus ?? undefined,
+          snap_count: num(payload.targetSnapCount),
+        };
+  let blitzMultiplier = Math.max(1, Math.min(3, num(payload.blitzMultiplier) ?? 1));
+  let serverChecked = false;
+
+  if (city && lat !== undefined && lng !== undefined) {
+    const enc = encodeURIComponent(city);
+    const [gems, blitzes] = await Promise.all([
+      restGet<ScoringGem[]>(
+        `gems?select=id,lat,lng,category,district,status,rarity_tier,snap_count&city=eq.${enc}&limit=2000`,
+      ),
+      restGet<BlitzRow[]>(
+        `city_blitzes?select=bonus_multiplier,target_category,ends_at&city=eq.${enc}&active=is.true`,
+      ),
+    ]);
+    if (Array.isArray(gems)) {
+      serverChecked = true;
+      nearby = summarizeNearby(gems, { lat, lng, category, district, mode, targetGemId });
+      if (targetGemId) {
+        const t = gems.find((g) => g.id === targetGemId);
+        if (t) target = { rarity_tier: t.rarity_tier, status: t.status, snap_count: t.snap_count };
+      }
+    }
+    if (Array.isArray(blitzes) && blitzes.length > 0) {
+      const now = Date.now();
+      const live = blitzes.find(
+        (b) =>
+          Date.parse(b.ends_at) > now && (!b.target_category || b.target_category === category),
+      );
+      blitzMultiplier = live ? Math.max(1, Number(live.bonus_multiplier) || 1) : 1;
+    }
+  }
+
+  const result = scoreSnap({
+    category,
+    mode,
+    hourOfDay: num(payload.hourOfDay) ?? new Date().getUTCHours(),
+    metrics: {
+      brightness: num(payload.brightness),
+      saturation: num(payload.saturation),
+      edgeDetail: num(payload.edgeDetail),
+      contrast: num(payload.contrast),
+      warmth: num(payload.warmth),
+      highlightRatio: num(payload.highlightRatio),
+      clippedRatio: num(payload.clippedRatio),
+      darkRatio: num(payload.darkRatio),
+      flatRatio: num(payload.flatRatio),
+    },
+    source:
+      payload.source === 'live' || payload.source === 'upload' || payload.source === 'scene'
+        ? payload.source
+        : undefined,
+    nearTouristTrap: Boolean(payload.nearTouristTrap),
+    nearby,
+    target,
+    blitzMultiplier,
+    similarity: num(payload.similarity) ?? null,
+  });
+
+  return json({ ...result, serverChecked });
 });

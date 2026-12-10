@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { CITIES, GEM_CATEGORY_META, RARITY_META } from '../../lib/cities';
-import { analyzeSnapLocally, formatCountdown } from '../../lib/nookUtils';
+import { formatCountdown, isNearTouristTrap } from '../../lib/nookUtils';
+import {
+  analyzeDrawable,
+  computeBlitzMultiplier,
+  getCameraErrorMessage,
+  isLiveCameraSupported,
+  LIVE_CAMERA_CONSTRAINTS,
+  loadImageSignature,
+  scoreSnapLocally,
+  signatureSimilarity,
+  type CaptureSourceKind,
+  type FrameMetrics,
+} from '../../lib/camera';
+import { buildPhotoLog, computePassportStamps, isPhotoBy } from '../../lib/passport';
 import type { SnapSubmissionOutcome, UseNookGameResult } from '../../hooks/useNookGame';
 import type { CityName, GemCategory, SnapMode } from '../../types/nook';
 import { categoryToIcon, NookIcon } from '../icons/NookIcons';
@@ -30,89 +43,62 @@ const CATEGORY_SMART_NAMES: Record<GemCategory, string> = {
   'quirky-spot': 'Brass Mailbox Curio',
 };
 
-interface SnapMetrics {
-  brightness: number;
-  saturation: number;
-  edgeDetail: number;
-}
+/** Longest side of the JPEG we upload to Storage. */
+const MAX_UPLOAD_DIM = 1024;
+const LIVE_SAMPLE_MS = 700;
 
 interface CapturedSnap {
   dataUrl: string | null;
   blob: Blob | null;
-  metrics: SnapMetrics;
+  metrics: FrameMetrics;
+  signature: number[] | null;
+  source: CaptureSourceKind;
 }
 
-type CaptureSource = 'scene' | 'live';
+type ViewfinderSource = 'scene' | 'live';
+
+const FALLBACK_METRICS: FrameMetrics = { brightness: 0.62, saturation: 0.65, edgeDetail: 0.58 };
 
 function buildSmartTitle(category: GemCategory, district: string): string {
   const base = CATEGORY_SMART_NAMES[category];
   return district ? `${district} ${base}` : base;
 }
 
-function analyzeCanvasPixels(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-): SnapMetrics {
-  try {
-    const sampleW = Math.min(120, Math.max(16, width));
-    const sampleH = Math.min(90, Math.max(16, height));
-    const offscreen = document.createElement('canvas');
-    offscreen.width = sampleW;
-    offscreen.height = sampleH;
-    const octx = offscreen.getContext('2d');
-    if (!octx) {
-      return { brightness: 0.64, saturation: 0.68, edgeDetail: 0.58 };
-    }
-    octx.drawImage(ctx.canvas, 0, 0, sampleW, sampleH);
-    const { data } = octx.getImageData(0, 0, sampleW, sampleH);
-
-    let lumSum = 0;
-    let satSum = 0;
-    let edgeSum = 0;
-    const totalPixels = sampleW * sampleH;
-    const lumGrid = new Float32Array(totalPixels);
-
-    for (let i = 0; i < totalPixels; i++) {
-      const idx = i * 4;
-      const r = data[idx] ?? 0;
-      const g = data[idx + 1] ?? 0;
-      const b = data[idx + 2] ?? 0;
-      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-      lumGrid[i] = lum;
-      lumSum += lum;
-
-      const maxC = Math.max(r, g, b);
-      const minC = Math.min(r, g, b);
-      satSum += maxC > 0 ? (maxC - minC) / maxC : 0;
-    }
-
-    let edgeCount = 0;
-    for (let y = 0; y < sampleH - 1; y++) {
-      for (let x = 0; x < sampleW - 1; x++) {
-        const idx = y * sampleW + x;
-        const dx = Math.abs(lumGrid[idx] - lumGrid[idx + 1]);
-        const dy = Math.abs(lumGrid[idx] - lumGrid[idx + sampleW]);
-        edgeSum += dx + dy;
-        edgeCount += 2;
-      }
-    }
-
-    const brightness = Number((lumSum / totalPixels).toFixed(3));
-    const saturation = Number((satSum / totalPixels).toFixed(3));
-    const avgEdge = edgeCount > 0 ? edgeSum / edgeCount : 0.1;
-    const edgeDetail = Number(Math.min(1, avgEdge * 5.2).toFixed(3));
-
-    return { brightness, saturation, edgeDetail };
-  } catch {
-    return { brightness: 0.64, saturation: 0.68, edgeDetail: 0.58 };
-  }
+/** Draw any source into a (downscaled) canvas, read its real pixels and encode a JPEG. */
+async function captureDrawable(
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  kind: CaptureSourceKind,
+): Promise<CapturedSnap | null> {
+  if (!srcW || !srcH) return null;
+  const scale = Math.min(1, MAX_UPLOAD_DIM / Math.max(srcW, srcH));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(64, Math.round(srcW * scale));
+  canvas.height = Math.max(64, Math.round(srcH * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const analysis = analyzeDrawable(canvas, canvas.width, canvas.height);
+  const { blob, dataUrl } = await canvasToJpeg(canvas);
+  return {
+    dataUrl,
+    blob,
+    metrics: analysis?.metrics ?? FALLBACK_METRICS,
+    signature: analysis?.signature ?? null,
+    source: kind,
+  };
 }
 
 async function canvasToJpeg(
   canvas: HTMLCanvasElement,
 ): Promise<{ blob: Blob | null; dataUrl: string | null }> {
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  let dataUrl: string | null = null;
+  try {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+  } catch {
+    dataUrl = null;
+  }
   if (!dataUrl || dataUrl === 'data:,') {
     return { blob: null, dataUrl: null };
   }
@@ -121,13 +107,11 @@ async function canvasToJpeg(
       resolve(null);
       return;
     }
-    canvas.toBlob(
-      (b) => {
-        resolve(b);
-      },
-      'image/jpeg',
-      0.88,
-    );
+    try {
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.86);
+    } catch {
+      resolve(null);
+    }
   });
   return { blob, dataUrl };
 }
@@ -473,7 +457,7 @@ function renderCategoryScene(
 }
 
 export function CameraView({ game }: { game: UseNookGameResult }) {
-  const [sourceMode, setSourceMode] = useState<CaptureSource>('scene');
+  const [sourceMode, setSourceMode] = useState<ViewfinderSource>('scene');
   const [mode, setMode] = useState<SnapMode>(() =>
     game.snapTargetGem ? 'angle_match' : 'discovery',
   );
@@ -497,16 +481,27 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
   const [capturedSnap, setCapturedSnap] = useState<CapturedSnap | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState<boolean>(false);
+  const [cameraStarting, setCameraStarting] = useState<boolean>(false);
+  const [liveMetrics, setLiveMetrics] = useState<FrameMetrics | null>(null);
+  const [liveSimilarity, setLiveSimilarity] = useState<number | null>(null);
+  const [ghostUrl, setGhostUrl] = useState<string | null>(null);
+  const [ghostSignature, setGhostSignature] = useState<number[] | null>(null);
+  const [ghostVisible, setGhostVisible] = useState<boolean>(true);
   const [revealOutcome, setRevealOutcome] =
     useState<SnapSubmissionOutcome | null>(null);
+  const [newStampLabels, setNewStampLabels] = useState<string[]>([]);
   const [, setBlitzTick] = useState<number>(0);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sceneCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const mountedRef = useRef<boolean>(true);
+  const startTokenRef = useRef<number>(0);
+  const stampsBeforeRef = useRef<Set<string>>(new Set());
 
   const stopCameraStream = useCallback(() => {
+    startTokenRef.current += 1; // cancel any in-flight getUserMedia
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) {
         track.stop();
@@ -516,14 +511,36 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    setCameraReady(false);
+    if (mountedRef.current) {
+      setCameraReady(false);
+      setCameraStarting(false);
+      setLiveMetrics(null);
+      setLiveSimilarity(null);
+    }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       stopCameraStream();
     };
   }, [stopCameraStream]);
+
+  // Release the camera when the app is backgrounded (battery + privacy).
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden' && streamRef.current) {
+        stopCameraStream();
+        setSourceMode('scene');
+        setCameraError('Camera paused while nook was in the background — tap Live Cam to resume.');
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [stopCameraStream]);
+
+  const target = game.snapTargetGem;
 
   // Sync when snapTargetGem changes
   useEffect(() => {
@@ -541,6 +558,47 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     // Only react to target gem identity changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.snapTargetGem?.id]);
+
+  // Ghost frame reference for Angle Match: the gem's real photo, or (for gems
+  // without one) the same procedural scene the Radar uses for that spot.
+  useEffect(() => {
+    let cancelled = false;
+    setGhostSignature(null);
+    if (!target) {
+      setGhostUrl(null);
+      return;
+    }
+    const renderFallback = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 480;
+        renderCategoryScene(canvas, target.category, target.city, target.district, false, 1);
+        const analysis = analyzeDrawable(canvas, canvas.width, canvas.height);
+        const url = canvas.toDataURL('image/jpeg', 0.8);
+        if (cancelled) return;
+        setGhostUrl(url && url !== 'data:,' ? url : null);
+        setGhostSignature(analysis?.signature ?? null);
+      } catch {
+        if (!cancelled) setGhostUrl(null);
+      }
+    };
+    if (target.photo_url) {
+      setGhostUrl(target.photo_url);
+      void loadImageSignature(target.photo_url).then((sig) => {
+        if (cancelled) return;
+        if (sig) setGhostSignature(sig);
+        else renderFallback();
+      });
+    } else {
+      renderFallback();
+    }
+    return () => {
+      cancelled = true;
+    };
+    // Re-run only when the target gem or its photo changes, not on every snap_count tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target?.id, target?.photo_url]);
 
   // Sync district when city changes
   useEffect(() => {
@@ -576,6 +634,22 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     );
   }, [category, district, game.city, game.theme, sceneSeed]);
 
+  // Sample the live video: real-time XP estimate + Angle Match similarity meter.
+  useEffect(() => {
+    if (sourceMode !== 'live' || !cameraReady || capturedSnap) return;
+    const sample = () => {
+      const video = videoRef.current;
+      if (!video || video.readyState < 2) return;
+      const res = analyzeDrawable(video, video.videoWidth, video.videoHeight);
+      if (!res || !mountedRef.current) return;
+      setLiveMetrics(res.metrics);
+      setLiveSimilarity(ghostSignature ? signatureSimilarity(res.signature, ghostSignature) : null);
+    };
+    sample();
+    const id = window.setInterval(sample, LIVE_SAMPLE_MS);
+    return () => window.clearInterval(id);
+  }, [cameraReady, capturedSnap, ghostSignature, sourceMode]);
+
   const handleSelectCategory = (nextCat: GemCategory) => {
     setCategory(nextCat);
     if (!titleTouched && !game.snapTargetGem) {
@@ -601,38 +675,39 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     setCameraError(null);
     setCapturedSnap(null);
 
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
+    if (!isLiveCameraSupported()) {
       setCameraError(
-        'Camera API is unavailable here. Use Snap Scene or Upload Photo instead!',
+        typeof window !== 'undefined' && window.isSecureContext === false
+          ? getCameraErrorMessage({ name: 'SecurityError' })
+          : 'Live camera is unavailable in this browser. Use Upload Photo or Snap Scene instead.',
       );
       setSourceMode('scene');
       return;
     }
 
+    stopCameraStream();
+    const token = startTokenRef.current;
+    setSourceMode('live');
+    setCameraStarting(true);
     try {
-      stopCameraStream();
-      setSourceMode('live');
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-      });
+      const stream = await navigator.mediaDevices.getUserMedia(LIVE_CAMERA_CONSTRAINTS);
+      if (!mountedRef.current || token !== startTokenRef.current) {
+        // Unmounted or cancelled while the permission prompt was open.
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
       }
       setCameraReady(true);
+      setCameraStarting(false);
     } catch (err) {
+      if (!mountedRef.current) return;
       stopCameraStream();
       setSourceMode('scene');
-      setCameraError(
-        err instanceof Error
-          ? `Camera access denied (${err.message}). Snap Scene is ready below!`
-          : 'Unable to access live camera. Use Snap Scene or Upload Photo.',
-      );
+      setCameraError(getCameraErrorMessage(err));
     }
   };
 
@@ -651,12 +726,15 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
         game.theme === 'afterhours',
         nextSeed ?? sceneSeed,
       );
-      const ctx = canvas.getContext('2d');
-      const metrics = ctx
-        ? analyzeCanvasPixels(ctx, canvas.width, canvas.height)
-        : { brightness: 0.64, saturation: 0.68, edgeDetail: 0.6 };
+      const analysis = analyzeDrawable(canvas, canvas.width, canvas.height);
       const { blob, dataUrl } = await canvasToJpeg(canvas);
-      return { dataUrl, blob, metrics };
+      return {
+        dataUrl,
+        blob,
+        metrics: analysis?.metrics ?? FALLBACK_METRICS,
+        signature: analysis?.signature ?? null,
+        source: 'scene',
+      };
     },
     [category, district, game.city, game.theme, sceneSeed],
   );
@@ -666,15 +744,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     if (!video || video.readyState < 2) {
       return null;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const metrics = analyzeCanvasPixels(ctx, canvas.width, canvas.height);
-    const { blob, dataUrl } = await canvasToJpeg(canvas);
-    return { dataUrl, blob, metrics };
+    return captureDrawable(video, video.videoWidth || 640, video.videoHeight || 480, 'live');
   }, []);
 
   const handleSnapScene = async () => {
@@ -702,6 +772,10 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (file.type && !file.type.startsWith('image/')) {
+      setCameraError('That file is not a photo. Pick a JPEG, PNG or HEIC image.');
+      return;
+    }
 
     setCameraError(null);
     stopCameraStream();
@@ -711,22 +785,9 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     const img = new Image();
     img.onload = async () => {
       try {
-        const maxDim = 760;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const targetW = Math.max(64, Math.round(img.width * scale));
-        const targetH = Math.max(64, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        const metrics = analyzeCanvasPixels(ctx, targetW, targetH);
-        const { blob, dataUrl } = await canvasToJpeg(canvas);
-        setCapturedSnap({ dataUrl, blob, metrics });
+        const snap = await captureDrawable(img, img.naturalWidth, img.naturalHeight, 'upload');
+        if (snap) setCapturedSnap(snap);
+        else setCameraError('Could not read that image file. Try another photo or Snap Scene.');
       } finally {
         URL.revokeObjectURL(objectUrl);
       }
@@ -743,46 +804,79 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
     setCameraError(null);
   };
 
-  const blitzMultiplier =
-    game.activeBlitz &&
-    (!game.activeBlitz.target_category ||
-      game.activeBlitz.target_category === category)
-      ? game.activeBlitz.bonus_multiplier
-      : 1;
+  const blitzMultiplier = computeBlitzMultiplier(game.activeBlitz, category);
 
-  const activeMetrics: SnapMetrics = capturedSnap?.metrics ?? {
-    brightness: game.theme === 'afterhours' ? 0.28 : 0.64,
-    saturation: game.theme === 'afterhours' ? 0.52 : 0.72,
-    edgeDetail: 0.62,
-  };
+  const activeMetrics: FrameMetrics =
+    capturedSnap?.metrics ??
+    (sourceMode === 'live' && liveMetrics
+      ? liveMetrics
+      : {
+          brightness: game.theme === 'afterhours' ? 0.28 : 0.64,
+          saturation: game.theme === 'afterhours' ? 0.52 : 0.72,
+          edgeDetail: 0.62,
+        });
+  const activeSource: CaptureSourceKind =
+    capturedSnap?.source ?? (sourceMode === 'live' ? 'live' : 'scene');
+
+  const capturedSimilarity =
+    capturedSnap?.signature && ghostSignature
+      ? signatureSimilarity(capturedSnap.signature, ghostSignature)
+      : null;
+  const shownSimilarity = capturedSnap ? capturedSimilarity : liveSimilarity;
+  const effectiveMode: SnapMode = target ? mode : 'discovery';
+
+  const cityGems = useMemo(
+    () => game.allGems.filter((g) => g.city === game.city),
+    [game.allGems, game.city],
+  );
 
   const predictedAnalysis = useMemo(
     () =>
-      analyzeSnapLocally({
+      scoreSnapLocally({
         category,
-        city: game.city,
+        district,
+        mode: effectiveMode,
         coords: game.playerCoords,
-        existingGems: game.allGems,
-        mode,
+        cityGems,
+        target,
+        nearTouristTrap: isNearTouristTrap(game.playerCoords, game.city),
         blitzMultiplier,
-        brightness: activeMetrics.brightness,
-        saturation: activeMetrics.saturation,
-        edgeDetail: activeMetrics.edgeDetail,
+        metrics: activeMetrics,
+        source: activeSource,
+        similarity: effectiveMode === 'angle_match' ? shownSimilarity : null,
       }),
     [
-      activeMetrics.brightness,
-      activeMetrics.edgeDetail,
-      activeMetrics.saturation,
+      activeMetrics,
+      activeSource,
       blitzMultiplier,
       category,
-      game.allGems,
+      cityGems,
+      district,
+      effectiveMode,
       game.city,
       game.playerCoords,
-      mode,
+      shownSimilarity,
+      target,
     ],
   );
 
   const predictedRarityMeta = RARITY_META[predictedAnalysis.rarityTier];
+
+  // Passport stamps currently unlocked by this scout (to celebrate new ones).
+  const myUnlockedStamps = useMemo(() => {
+    const mine = buildPhotoLog(game.snaps ?? [], game.allGems).filter((p) =>
+      isPhotoBy(p, game.scout),
+    );
+    return computePassportStamps(mine).filter((s) => s.unlocked);
+  }, [game.allGems, game.scout, game.snaps]);
+
+  useEffect(() => {
+    if (!revealOutcome) return;
+    const before = stampsBeforeRef.current;
+    setNewStampLabels(
+      myUnlockedStamps.filter((s) => !before.has(s.id)).map((s) => s.label),
+    );
+  }, [myUnlockedStamps, revealOutcome]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -800,22 +894,27 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
       setCapturedSnap(snap);
     }
 
+    const similarity =
+      effectiveMode === 'angle_match' && snap.signature && ghostSignature
+        ? signatureSimilarity(snap.signature, ghostSignature)
+        : null;
+
+    stampsBeforeRef.current = new Set(myUnlockedStamps.map((s) => s.id));
+    setNewStampLabels([]);
+
     const outcome = await game.submitSnap({
       title: title.trim() || buildSmartTitle(category, district),
       caption: caption.trim(),
       category,
       district,
-      mode,
-      targetGemId:
-        mode !== 'discovery' && game.snapTargetGem
-          ? game.snapTargetGem.id
-          : undefined,
+      mode: effectiveMode,
+      targetGemId: effectiveMode !== 'discovery' && target ? target.id : undefined,
       coords: game.playerCoords,
       photoDataUrl: snap.dataUrl,
       photoBlob: snap.blob,
-      brightness: snap.metrics.brightness,
-      saturation: snap.metrics.saturation,
-      edgeDetail: snap.metrics.edgeDetail,
+      ...snap.metrics,
+      captureSource: snap.source,
+      similarity,
     });
 
     if (outcome) {
@@ -840,13 +939,16 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
       game.setSnapTargetGem(null);
       setMode('discovery');
     }
+    stopCameraStream();
     game.setActiveTab('passport');
   };
+
+  const angleMatchMaxLabel = '+90 XP';
 
   return (
     <div className="space-y-3.5 pb-6">
       {/* Mode Header */}
-      {game.snapTargetGem ? (
+      {target ? (
         <div
           className="nook-card p-3"
           style={{ backgroundColor: 'var(--nook-surface)' }}
@@ -862,14 +964,14 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
                   }}
                 >
                   <NookIcon name="shutter" size={12} />
-                  <span>Matching @gem</span>
+                  <span>{mode === 'remix' ? 'Remixing @gem' : 'Matching @gem'}</span>
                 </span>
                 <span className="truncate text-xs font-bold text-[var(--nook-muted)]">
-                  {game.snapTargetGem.scout_handle}
+                  {target.scout_handle}
                 </span>
               </div>
               <p className="mt-1 truncate text-sm font-extrabold text-[var(--nook-ink)]">
-                {game.snapTargetGem.title}
+                {target.title}
               </p>
             </div>
 
@@ -886,6 +988,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             <button
               type="button"
               onClick={() => setMode('angle_match')}
+              aria-pressed={mode === 'angle_match'}
               className="nook-button flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-extrabold"
               style={
                 mode === 'angle_match'
@@ -902,13 +1005,14 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
               <NookIcon name="shutter" size={14} />
               <span>Angle Match</span>
               <span className="font-mono-tabular text-[10px] opacity-90">
-                +90 XP
+                {angleMatchMaxLabel}
               </span>
             </button>
 
             <button
               type="button"
               onClick={() => setMode('remix')}
+              aria-pressed={mode === 'remix'}
               className="nook-button flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-extrabold"
               style={
                 mode === 'remix'
@@ -925,10 +1029,15 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
               <NookIcon name="flare" size={14} />
               <span>Remix</span>
               <span className="font-mono-tabular text-[10px] opacity-90">
-                +65 XP
+                +65 night/rain
               </span>
             </button>
           </div>
+          <p className="mt-2 text-[11px] font-medium text-[var(--nook-muted)]">
+            {mode === 'angle_match'
+              ? 'Line your shot up with the ghost frame — the closer the match, the bigger the bonus.'
+              : 'Same spot, new mood: shoot it after dark or in grey, rainy light for the full +65.'}
+          </p>
         </div>
       ) : (
         <div className="nook-card flex items-center justify-between gap-2 px-3.5 py-2.5">
@@ -1002,32 +1111,25 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
           )}
 
           {/* Ghost Frame Overlay when matching a gem */}
-          {game.snapTargetGem && (
+          {target && ghostVisible && (mode === 'angle_match' || !capturedSnap) && (
             <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-30"
-              style={
-                !game.snapTargetGem.photo_url
-                  ? {
-                      background:
-                        GEM_CATEGORY_META[game.snapTargetGem.category].gradient,
-                    }
-                  : undefined
-              }
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              style={{ opacity: capturedSnap ? 0.22 : 0.38 }}
             >
-              {game.snapTargetGem.photo_url ? (
+              {ghostUrl ? (
                 <img
-                  src={game.snapTargetGem.photo_url}
-                  alt={`Ghost frame for ${game.snapTargetGem.title}`}
-                  className="h-full w-full object-cover"
+                  src={ghostUrl}
+                  alt={`Ghost frame for ${target.title}`}
+                  className="h-full w-full object-cover mix-blend-screen"
                 />
               ) : (
-                <div className="flex flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-white bg-black/40 px-4 py-3 text-white">
-                  <NookIcon
-                    name={categoryToIcon(game.snapTargetGem.category)}
-                    size={36}
-                  />
+                <div
+                  className="flex h-full w-full flex-col items-center justify-center gap-1 text-white"
+                  style={{ background: GEM_CATEGORY_META[target.category].gradient }}
+                >
+                  <NookIcon name={categoryToIcon(target.category)} size={36} />
                   <span className="font-mono-tabular text-[10px] font-extrabold tracking-wider uppercase">
-                    Ghost Guide · {game.snapTargetGem.title}
+                    Ghost Guide · {target.title}
                   </span>
                 </div>
               )}
@@ -1070,8 +1172,23 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
                   color: 'var(--nook-ink)',
                 }}
               >
-                Est. +{predictedAnalysis.totalXp} XP
+                {predictedAnalysis.verified
+                  ? `Est. +${predictedAnalysis.totalXp} XP`
+                  : 'Frame not verifiable'}
               </span>
+              {target && mode === 'angle_match' && shownSimilarity !== null && (
+                <span
+                  className="font-mono-tabular rounded-full border border-[var(--nook-border)] px-2 py-0.5 text-[10px] font-black"
+                  style={{
+                    backgroundColor:
+                      shownSimilarity >= 0.85 ? 'var(--nook-moss)' : 'var(--nook-surface)',
+                    color: shownSimilarity >= 0.85 ? 'var(--nook-accent-ink)' : 'var(--nook-ink)',
+                  }}
+                  data-testid="angle-match-score"
+                >
+                  Match {Math.round(shownSimilarity * 100)}%
+                </span>
+              )}
             </div>
 
             {game.activeBlitz && (
@@ -1080,6 +1197,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
                 style={{
                   backgroundColor: 'var(--nook-amber)',
                   color: '#1C1B18',
+                  opacity: blitzMultiplier > 1 ? 1 : 0.7,
                 }}
               >
                 <span>
@@ -1087,7 +1205,9 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
                   {game.activeBlitz.bonus_multiplier}x
                 </span>
                 <span className="text-[9px] font-bold opacity-85">
-                  {formatCountdown(game.activeBlitz.ends_at)} left
+                  {blitzMultiplier > 1
+                    ? `${formatCountdown(game.activeBlitz.ends_at)} left`
+                    : `${GEM_CATEGORY_META[game.activeBlitz.target_category ?? category].label} only`}
                 </span>
               </div>
             )}
@@ -1097,23 +1217,39 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
           <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2">
             <span className="font-mono-tabular rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-bold text-white">
               {capturedSnap
-                ? 'FRAME LOCKED · JPEG READY'
+                ? capturedSnap.source === 'upload'
+                  ? 'PHOTO LOADED · JPEG READY'
+                  : 'FRAME LOCKED · JPEG READY'
                 : sourceMode === 'live'
                   ? cameraReady
                     ? 'LIVE OPTICS ACTIVE'
-                    : 'CONNECTING OPTICS...'
+                    : cameraStarting
+                      ? 'CONNECTING OPTICS...'
+                      : 'CAMERA OFF'
                   : 'SCENE SYNTH VIEWFINDER'}
             </span>
 
-            {capturedSnap && (
-              <button
-                type="button"
-                onClick={handleRetake}
-                className="pointer-events-auto nook-pill bg-[var(--nook-surface)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--nook-ink)]"
-              >
-                Retake
-              </button>
-            )}
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              {target && (
+                <button
+                  type="button"
+                  onClick={() => setGhostVisible((v) => !v)}
+                  aria-pressed={ghostVisible}
+                  className="nook-pill bg-[var(--nook-surface)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--nook-ink)]"
+                >
+                  Ghost {ghostVisible ? 'on' : 'off'}
+                </button>
+              )}
+              {capturedSnap && (
+                <button
+                  type="button"
+                  onClick={handleRetake}
+                  className="nook-pill bg-[var(--nook-surface)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--nook-ink)]"
+                >
+                  Retake
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1140,12 +1276,13 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
 
           <button
             type="button"
+            disabled={cameraStarting}
             onClick={
               sourceMode === 'live' && cameraReady && !capturedSnap
                 ? () => void handleSnapLiveFrame()
                 : () => void handleStartLiveCam()
             }
-            className="nook-button flex items-center justify-center gap-1 px-2 py-2 text-xs font-extrabold"
+            className="nook-button flex items-center justify-center gap-1 px-2 py-2 text-xs font-extrabold disabled:opacity-60"
             style={{
               backgroundColor:
                 sourceMode === 'live'
@@ -1161,7 +1298,9 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             <span>
               {sourceMode === 'live' && cameraReady && !capturedSnap
                 ? 'Freeze Frame'
-                : 'Live Cam'}
+                : cameraStarting
+                  ? 'Starting…'
+                  : 'Live Cam'}
             </span>
           </button>
 
@@ -1180,12 +1319,14 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             accept="image/*"
             capture="environment"
             className="hidden"
+            data-testid="snap-file-input"
             onChange={handleFileChange}
           />
         </div>
 
         {cameraError && (
           <p
+            role="alert"
             className="mt-2 rounded-xl border border-[var(--nook-border)] px-3 py-1.5 text-xs font-semibold"
             style={{
               backgroundColor: 'var(--nook-trap-bg)',
@@ -1193,6 +1334,19 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             }}
           >
             {cameraError}
+          </p>
+        )}
+
+        {capturedSnap && !predictedAnalysis.verified && (
+          <p
+            role="alert"
+            className="mt-2 rounded-xl border border-[var(--nook-border)] px-3 py-1.5 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--nook-trap-bg)',
+              color: 'var(--nook-trap-ink)',
+            }}
+          >
+            {predictedAnalysis.reason}
           </p>
         )}
       </div>
@@ -1217,7 +1371,8 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
                   key={cat}
                   type="button"
                   onClick={() => handleSelectCategory(cat)}
-                  className="nook-button flex flex-col items-center justify-center gap-1 px-1.5 py-2 text-center"
+                  disabled={Boolean(target)}
+                  className="nook-button flex flex-col items-center justify-center gap-1 px-1.5 py-2 text-center disabled:opacity-60"
                   style={
                     selected
                       ? {
@@ -1252,6 +1407,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
                 setTitleTouched(true);
                 setTitle(e.target.value);
               }}
+              readOnly={Boolean(target)}
               placeholder={buildSmartTitle(category, district)}
               maxLength={64}
               className="w-full rounded-xl border-2 border-[var(--nook-border)] bg-[var(--nook-bg)] px-3 py-2 text-sm font-bold text-[var(--nook-ink)] outline-none focus:ring-2 focus:ring-[var(--nook-accent)]"
@@ -1265,6 +1421,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             <select
               value={district}
               onChange={(e) => handleSelectDistrict(e.target.value)}
+              disabled={Boolean(target)}
               className="w-full rounded-xl border-2 border-[var(--nook-border)] bg-[var(--nook-bg)] px-3 py-2 text-sm font-bold text-[var(--nook-ink)] outline-none focus:ring-2 focus:ring-[var(--nook-accent)]"
             >
               {CITIES[game.city].districts.map((dist) => (
@@ -1292,6 +1449,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
 
         {game.error && (
           <div
+            role="alert"
             className="rounded-xl border-2 border-[var(--nook-border)] px-3 py-2 text-xs font-bold"
             style={{
               backgroundColor: 'var(--nook-trap-bg)',
@@ -1316,7 +1474,11 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             {game.submitting
               ? 'Developing Polaroid...'
               : capturedSnap
-                ? 'Publish Gem'
+                ? target
+                  ? mode === 'remix'
+                    ? 'Publish Remix'
+                    : 'Publish Angle Match'
+                  : 'Publish Gem'
                 : 'Snap & Develop Polaroid'}
           </span>
           <span className="font-mono-tabular rounded-full border border-current/40 bg-black/15 px-2 py-0.5 text-[11px]">
@@ -1328,6 +1490,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
       {revealOutcome && (
         <PolaroidRevealModal
           outcome={revealOutcome}
+          newStamps={newStampLabels}
           onClose={handleCloseReveal}
           onGoPassport={handleGoPassport}
         />

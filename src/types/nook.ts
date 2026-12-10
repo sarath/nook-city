@@ -2,7 +2,7 @@ export type NookTheme = 'journal' | 'afterhours' | 'zine';
 
 export type ActiveTab = 'radar' | 'trails' | 'camera' | 'passport' | 'board';
 
-export type CityName = 'Lisbon' | 'Kyoto' | 'San Francisco';
+export type CityName = 'New York' | 'Lisbon' | 'Kyoto' | 'San Francisco';
 
 export type GemCategory =
   | 'alley'
@@ -47,6 +47,8 @@ export interface Scout {
   crossed_paths_count: number;
   created_at: string;
   updated_at: string;
+  /** Monday (UTC, YYYY-MM-DD) that xp_weekly belongs to. Added in migration 000010. */
+  xp_week_start?: string | null;
 }
 
 export interface Gem {
@@ -126,6 +128,8 @@ export interface TrailRun {
   completed: boolean;
   completed_at: string | null;
   updated_at: string;
+  /** Highest stop ever cleared (stop XP is paid once). Added in migration 000008. */
+  best_step?: number;
 }
 
 export interface CityBlitz {
@@ -163,7 +167,10 @@ export interface PresenceExplorer {
   lng: number;
   ghostMode: boolean;
   statusFlare: string | null;
-  trailBreadcrumbs: Array<{ lat: number; lng: number }>;
+  /** ISO time the status flare expires (20 min after it was lit). */
+  flareExpiresAt?: string | null;
+  /** Fresh Footprints (already fuzzed); `t` = epoch ms dropped, fades over ~30 min. */
+  trailBreadcrumbs: Array<{ lat: number; lng: number; t?: number }>;
   updatedAt: string;
 }
 
@@ -177,6 +184,14 @@ export interface SnapAnalysisResult {
   bonusPoints: number;
   totalXp: number;
   vibeTags: string[];
+  /** Per-bonus points (vibe, First Discovery, Angle Match, Remix) for the Polaroid reveal. */
+  bonusBreakdown?: Array<{ label: string; points: number }>;
+  /** Angle Match similarity to the ghost frame (0..1); null when no reference. */
+  similarity?: number | null;
+  isFirstDiscovery?: boolean;
+  nearbyGemCount?: number;
+  /** Which scorer produced this result. */
+  scoredBy?: 'edge' | 'local';
 }
 
 export interface Coordinates {
@@ -197,6 +212,16 @@ export interface SubmitSnapInput {
   brightness?: number;
   saturation?: number;
   edgeDetail?: number;
+  /** Extra real-pixel stats from src/lib/camera.ts (anti-cheat + vibe bonuses). */
+  contrast?: number;
+  warmth?: number;
+  highlightRatio?: number;
+  clippedRatio?: number;
+  darkRatio?: number;
+  flatRatio?: number;
+  captureSource?: 'live' | 'upload' | 'scene';
+  /** Angle Match similarity vs the ghost frame (0..1), null if no reference. */
+  similarity?: number | null;
 }
 
 export interface CreateTrailInput {
