@@ -70,12 +70,60 @@ jobs:
             supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
             supabase db push --password "$SUPABASE_DB_PASSWORD"
           else
-            supabase link --project-ref "$SUPABASE_PROJECT_ID"
-            supabase db push
+            echo "SUPABASE_DB_PASSWORD not set; applying unapplied migrations via Supabase Management API."
+            python3 - <<'PY'
+import glob, json, os, urllib.request
+
+token = os.environ["SUPABASE_ACCESS_TOKEN"]
+ref = os.environ["SUPABASE_PROJECT_ID"]
+api_url = f"https://api.supabase.com/v1/projects/{ref}/database/query"
+
+def run_sql(sql: str):
+    req = urllib.request.Request(
+        api_url,
+        data=json.dumps({"query": sql}).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "User-Agent": "supabasethon-ci/1.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+run_sql("""
+CREATE SCHEMA IF NOT EXISTS supabase_migrations;
+CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
+  version text PRIMARY KEY,
+  statements text[],
+  name text
+);
+""")
+
+applied_rows = run_sql("SELECT version FROM supabase_migrations.schema_migrations;")
+applied = {row["version"] for row in applied_rows if isinstance(row, dict) and "version" in row}
+
+for path in sorted(glob.glob("supabase/migrations/*.sql")):
+    base = os.path.basename(path)
+    version = base.split("_", 1)[0]
+    name = base.rsplit(".", 1)[0]
+    if version in applied:
+        print(f"Migration {base} already applied.")
+        continue
+    with open(path, "r", encoding="utf-8") as f:
+        sql = f.read()
+    print(f"Applying migration {base}...")
+    run_sql(sql)
+    escaped_name = name.replace("'", "''")
+    escaped_version = version.replace("'", "''")
+    run_sql(f"INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('{escaped_version}', '{escaped_name}') ON CONFLICT (version) DO NOTHING;")
+    print(f"Applied migration {base}.")
+PY
           fi
 
           if [ -d "supabase/functions/health" ]; then
-            supabase functions deploy health --no-verify-jwt
+            supabase functions deploy health --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt
           fi
 
           echo "### Supabase Deployed" >> "$GITHUB_STEP_SUMMARY"
