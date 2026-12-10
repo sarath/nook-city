@@ -1,0 +1,133 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Verify (Typecheck, Test, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build application
+        run: npm run build
+
+  deploy-supabase:
+    name: Deploy Supabase
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link and push Supabase migrations & functions
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_ID" ]; then
+            echo "Skipping Supabase deploy: SUPABASE_ACCESS_TOKEN or SUPABASE_PROJECT_ID secret is not set."
+            echo "### Supabase Deploy Skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "Set \`SUPABASE_ACCESS_TOKEN\` and \`SUPABASE_PROJECT_ID\` in repository secrets to enable automatic Supabase deployments." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ ! -d "supabase" ]; then
+            echo "Skipping Supabase deploy: no supabase/ directory found."
+            echo "### Supabase Deploy Skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "No \`supabase/\` directory found in repository." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -n "$SUPABASE_DB_PASSWORD" ]; then
+            supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+            supabase db push --password "$SUPABASE_DB_PASSWORD"
+          else
+            supabase link --project-ref "$SUPABASE_PROJECT_ID"
+            supabase db push
+          fi
+
+          if [ -d "supabase/functions/health" ]; then
+            supabase functions deploy health --no-verify-jwt
+          fi
+
+          echo "### Supabase Deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Project ref: \`$SUPABASE_PROJECT_ID\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ -d "supabase/functions/health" ]; then
+            echo "- Edge function \`health\` deployed (\`--no-verify-jwt\`)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy-vercel:
+    name: Deploy Vercel
+    needs: [verify, deploy-supabase]
+    if: always() && needs.verify.result == 'success' && (needs.deploy-supabase.result == 'success' || needs.deploy-supabase.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull, build, and deploy to Vercel Production
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Skipping Vercel deploy: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret is not set."
+            echo "### Vercel Deploy Skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "Set \`VERCEL_TOKEN\`, \`VERCEL_ORG_ID\`, and \`VERCEL_PROJECT_ID\` in repository secrets to enable automatic Vercel deployments." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -z "$VITE_SUPABASE_URL" ]; then unset VITE_SUPABASE_URL; fi
+          if [ -z "$VITE_SUPABASE_ANON_KEY" ]; then unset VITE_SUPABASE_ANON_KEY; fi
+
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          DEPLOY_URL=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+
+          echo "Deployed to Vercel: $DEPLOY_URL"
+          echo "### Vercel Production Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Production URL: $DEPLOY_URL" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color-scheme: dark;
+    background-color: #000000;
+    color: #f5f5f7;
+    font-family:
+      -apple-system,
+      BlinkMacSystemFont,
+      "SF Pro Display",
+      "SF Pro Text",
+      "Inter",
+      "Segoe UI",
+      Roboto,
+      Helvetica,
+      Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #000000;
+    color: #f5f5f7;
+    margin: 0;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+  }
+}
+
+@keyframes hello-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes hello-stroke-draw {
+  0% {
+    stroke-dashoffset: 680;
+    opacity: 0.25;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes signal-arrive {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45), 0 0 28px rgba(255, 255, 255, 0.14);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 24px rgba(255, 255, 255, 0.1);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0), 0 0 0 rgba(255, 255, 255, 0);
+  }
+}
+
+@keyframes oled-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.hello-gradient-text {
+  background-image: linear-gradient(
+    115deg,
+    #ffffff 0%,
+    #d4d4d8 26%,
+    #ffffff 48%,
+    #a1a1aa 72%,
+    #ffffff 100%
+  );
+  background-size: 240% 240%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: hello-shimmer 7s ease-in-out infinite;
+}
+
+.hello-script-path {
+  stroke-dasharray: 680;
+  stroke-dashoffset: 0;
+  animation: hello-stroke-draw 2.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-signal-arrive {
+  animation: signal-arrive 1.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-oled-float {
+  animation: oled-float 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hello-gradient-text,
+  .hello-script-path,
+  .animate-signal-arrive,
+  .animate-oled-float {
+    animation: none !important;
+  }
+}
