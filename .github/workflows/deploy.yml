@@ -122,15 +122,19 @@ jobs:
           PY
           fi
 
-          if [ -d "supabase/functions/health" ]; then
-            supabase functions deploy health --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
-          fi
+          for fn_dir in supabase/functions/*/; do
+            [ -d "$fn_dir" ] || continue
+            fn_name=$(basename "$fn_dir")
+            if [ "$fn_name" = "_shared" ]; then
+              continue
+            fi
+            echo "Deploying Edge Function: $fn_name"
+            supabase functions deploy "$fn_name" --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
+          done
 
           echo "### Supabase Deployed" >> "$GITHUB_STEP_SUMMARY"
           echo "- Project ref: \`$SUPABASE_PROJECT_ID\`" >> "$GITHUB_STEP_SUMMARY"
-          if [ -d "supabase/functions/health" ]; then
-            echo "- Edge function \`health\` deployed (\`--no-verify-jwt\`)" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "- Edge functions deployed from \`supabase/functions/*\` (\`--no-verify-jwt\`)" >> "$GITHUB_STEP_SUMMARY"
 
   deploy-vercel:
     name: Deploy Vercel
