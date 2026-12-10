@@ -1,49 +1,41 @@
-# Supabasethon
+# nook — Skip the crowd. Find the hidden city.
 
-A React + TypeScript + Vite web application styled with Tailwind CSS, backed by Supabase (PostgreSQL, Realtime, and Edge Functions) and deployed to Vercel with automated CI/CD via GitHub Actions.
+A phone-first, real-time hidden-gem travel game built with React 19, TypeScript, Tailwind CSS v4, and Supabase (PostgreSQL, Realtime Postgres Changes + Presence + Broadcast, Storage, and Edge Functions), deployed to Vercel with automated CI/CD on push to `main`.
 
-## Architecture
+## Features
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, `lucide-react`
-- **Backend & Realtime:** Supabase (`@supabase/supabase-js`) for Postgres database, Row Level Security (RLS), Realtime subscriptions, and Edge Functions
-- **Hosting:** Vercel static SPA deployment (`dist/` output with SPA fallback rewrite in `vercel.json`)
-- **CI/CD:** GitHub Actions (`.github/workflows/deploy.yml`) running typecheck, tests, production build, Supabase migrations/functions deploy, and Vercel production deploy on push to `main`
+- **Live Radar & Fog of War (`RadarView`)**:
+  - Interactive Fog-of-War street grid across **Lisbon**, **Kyoto**, and **San Francisco** (tap anywhere on the map, use N/S/E/W controls, or toggle live GPS).
+  - **Realtime Explorer Presence**: fuzzed (~110m privacy offset) explorer blips synced across connected browsers via Supabase Realtime Presence, with one-tap **Ghost Mode** and 20-minute **Status Flares** (`☕ Espresso hunt`, `🎨 Mural run`, `🐈 Street cat watch`, etc.).
+  - **Fresh Footprints & Crossed Paths (`+50 XP`)**: glowing dotted breadcrumb trails and proximity wave/high-five events (`🙌`, `👋`, `☕`, `⚡`).
+  - **Live City Blitzes**: timed city-wide multiplier events with live countdowns.
+- **Anti-Tourist-Trap Scoring & Crowd Graduation (`GemDetailSheet` + Postgres Triggers)**:
+  - Rarity multipliers (`★ UNCHARTED 3x`, `● HIDDEN GEM 2x`, `⚡ LOCAL PICK 1.5x`, and cheeky `TOURIST TRAP +5`).
+  - Overcrowded spots automatically graduate to `found_out` at 10+ snaps via `handle_gem_snap_insert()` in Postgres.
+  - **↑ Worth the detour** voting grants passive royalty XP to discoverers and trail creators.
+- **Arcade Camera & Developing Polaroid (`CameraView` + `analyze-snap`)**:
+  - Live device camera (`getUserMedia`), mobile photo upload (`capture="environment"`), and built-in procedural Scene Synth viewfinder for desktop testing.
+  - **Ghost Frame** overlay for **Angle Match (`+90 XP`)** and **Remix (`+65 XP`)** snaps.
+  - Uploads JPEGs to the `nook-snaps` Supabase Storage bucket, scores via the `analyze-snap` Edge Function, and develops a Polaroid card in 1.45s.
+- **Mystery Trails & Hot/Cold Compass (`TrailsView` + `TrailCreatorModal`)**:
+  - Progressive mystery clues showing only the active stop (`CROPPED CLUE` zoomed focal crop) while keeping later stops locked.
+  - **Hot & Cold Proximity Compass** with directional bearing, distance in meters, warmth progress meter, and optional Web Audio sonar beep.
+  - **Drop Trail** creator to chain 2–4 gems with custom cropped clue coordinates.
+- **City Passport & Split Leaderboards (`PassportView` + `LeaderboardView`)**:
+  - Collectible 12-stamp SVG sticker book (24 custom duotone icons) and filterable Polaroid gallery.
+  - 4 trip-friendly leaderboard splits: **This Week**, **Top Trailblazers**, **Deepest Cut**, and **Districts**.
+- **3 Switchable Themes**: **Field Journal**, **After Hours** (night mode), and **Sunbaked Zine**.
 
 ## Local Setup
 
-### Prerequisites
-
-- Node.js 22+
-- npm
-- (Optional) [Supabase CLI](https://supabase.com/docs/guides/cli) for local database/edge function development
-- (Optional) [Vercel CLI](https://vercel.com/docs/cli) for manual preview/production deploys
-
-### 1. Install Dependencies
-
 ```bash
 npm ci
-```
-
-### 2. Configure Environment Variables
-
-Copy `.env.example` to `.env` and fill in your Supabase project credentials:
-
-```bash
-cp .env.example .env
-```
-
-```env
-VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
-VITE_SUPABASE_ANON_KEY=<your-anon-key>
-```
-
-### 3. Run Locally
-
-```bash
+cp .env.example .env.local
+# Fill VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.local
 npm run dev
 ```
 
-### 4. Verify Locally
+Verify locally:
 
 ```bash
 npm run typecheck
@@ -51,67 +43,13 @@ npm test
 npm run build
 ```
 
-## Supabase Migration & Realtime Setup
+## Supabase & Auto-Deploy Pipeline
 
-1. **Initialize / Link Project** (if using Supabase CLI):
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <your-project-ref>
-   ```
-2. **Apply Database Migrations:**
-   ```bash
-   npx supabase db push
-   ```
-3. **Enable Supabase Realtime:**
-   - Ensure target tables are added to the `supabase_realtime` publication (either via migration SQL `alter publication supabase_realtime add table <table_name>;` or in the Supabase Dashboard under **Database → Publications → supabase_realtime**).
-   - Verify RLS policies permit `SELECT` for subscribed clients (`anon` / `authenticated`) so Realtime change events are delivered.
-4. **Deploy Edge Functions** (such as `health`, when present under `supabase/functions/`):
-   ```bash
-   npx supabase functions deploy health --no-verify-jwt
-   ```
-
-## Vercel Deployment
-
-`vercel.json` is preconfigured for Vite (`npm run build` → `dist/`) with an SPA rewrite (`/(.*)` → `/index.html`).
-
-### Option A: Vercel Git Integration (Zero-Config)
-
-1. Import the repository in the [Vercel Dashboard](https://vercel.com/new).
-2. Add environment variables in **Project Settings → Environment Variables**:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-3. Vercel automatically uses `vercel.json` to build and deploy.
-
-### Option B: Vercel CLI
-
-```bash
-npm install -g vercel
-vercel link
-vercel env pull
-vercel --prod
-```
-
-## GitHub Actions Auto-Deploy (CI/CD)
-
-Every push to `main` (or manual `workflow_dispatch`) triggers [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
-
-1. **`verify`:** Runs `npm ci`, `npm run typecheck`, `npm test`, and `npm run build`.
-2. **`deploy-supabase`:** Links the Supabase project, runs `supabase db push`, and deploys `supabase/functions/health` (with `--no-verify-jwt`) if present.
-3. **`deploy-vercel`:** Pulls production settings, builds with `vercel build --prod`, deploys with `vercel deploy --prebuilt --prod`, and posts the live URL to the GitHub Actions job summary.
-
-### Required GitHub Repository Secrets
-
-Configure these under **Settings → Secrets and variables → Actions**:
-
-| Secret | Required For | Description |
-| --- | --- | --- |
-| `SUPABASE_ACCESS_TOKEN` | Supabase deploy | Personal access token from Supabase Account Settings |
-| `SUPABASE_PROJECT_ID` | Supabase deploy | Target Supabase project reference ID |
-| `SUPABASE_DB_PASSWORD` | Supabase deploy (recommended) | Database password for `supabase link` / `supabase db push` |
-| `VERCEL_TOKEN` | Vercel deploy | Vercel personal access token |
-| `VERCEL_ORG_ID` | Vercel deploy | Vercel Team/Org ID (from `.vercel/project.json` or Vercel settings) |
-| `VERCEL_PROJECT_ID` | Vercel deploy | Vercel Project ID (from `.vercel/project.json` or Project Settings) |
-| `VITE_SUPABASE_URL` | Vercel build (optional) | Overrides or supplies `VITE_SUPABASE_URL` during `vercel build` |
-| `VITE_SUPABASE_ANON_KEY` | Vercel build (optional) | Overrides or supplies `VITE_SUPABASE_ANON_KEY` during `vercel build` |
-
-> **Note:** If Supabase or Vercel secrets are not yet configured, the corresponding deploy job safely skips with a notice in the job summary rather than failing workflow syntax validation.
+- **Migrations** (`supabase/migrations/`):
+  - `20261210000001_init_realtime_hellos.sql` & `20261210000002_grant_hello_signals_access.sql`: initial connectivity & Realtime setup
+  - `20261210000004_nook_core_schema.sql`: `scouts`, `gems`, `gem_snaps`, `trails`, `trail_stops`, `trail_runs`, `city_blitzes`, `crossed_paths_events`, `fog_cells`, RPCs, triggers, RLS, and `supabase_realtime` publication
+  - `20261210000005_nook_storage_and_seed.sql`: `nook-snaps` Storage bucket and starter seed data
+- **Edge Functions** (`supabase/functions/`):
+  - `health`: service health check
+  - `analyze-snap`: anti-cheat frame validation, rarity multiplier & vibe tag scoring
+- **GitHub Actions** (`.github/workflows/deploy.yml`): runs `verify` (`typecheck`, `test`, `build`) → `deploy-supabase` (applies unapplied SQL migrations & deploys all Edge Functions) → `deploy-vercel` (production deployment to Vercel).

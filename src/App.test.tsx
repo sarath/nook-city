@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./lib/supabase', () => ({
   isSupabaseConfigured: false,
@@ -15,34 +15,307 @@ vi.mock('./lib/supabase', () => ({
 
 describe('nook App', () => {
   beforeEach(() => {
-    window.localStorage.setItem('nook_onboarded_v1', '1');
+    window.localStorage.clear();
     window.localStorage.setItem('nook_theme_v1', 'journal');
   });
 
-  it('renders the nook handheld shell and navigates across all 5 tabs', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('shows onboarding on first load with poster & rules, switches theme to Night, updates handle, and dismisses on Start Exploring', async () => {
+    const { default: App } = await import('./App');
+    render(<App />);
+
+    // Onboarding dialog visible on first load
+    const dialog = screen.getByRole('dialog', { name: 'Nook Field Guide' });
+    expect(dialog).toBeInTheDocument();
+
+    // Poster & tagline & 3 rules
+    expect(within(dialog).getByAltText('nook risograph field guide artwork')).toBeInTheDocument();
+    expect(within(dialog).getByText('SKIP THE CROWD · FIND THE HIDDEN CITY')).toBeInTheDocument();
+    expect(within(dialog).getByText('Uncharted Blocks = 3x XP')).toBeInTheDocument();
+    expect(within(dialog).getByText('Tourist Traps = +5 pts')).toBeInTheDocument();
+    expect(within(dialog).getByText('Trail Royalties = Passive XP')).toBeInTheDocument();
+
+    // Switch theme via Night button -> data-theme="afterhours"
+    expect(document.documentElement).toHaveAttribute('data-theme', 'journal');
+    fireEvent.click(screen.getByRole('button', { name: 'Night' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'afterhours');
+    expect(within(dialog).getByRole('button', { name: 'After Hours' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    // Edit scout handle
+    const handleInput = within(dialog).getByLabelText('Scout Handle');
+    fireEvent.change(handleInput, { target: { value: 'nova_scout' } });
+    fireEvent.blur(handleInput);
+
+    // Click Start Exploring to dismiss onboarding
+    fireEvent.click(within(dialog).getByRole('button', { name: /Start Exploring/i }));
+
+    expect(screen.queryByRole('dialog', { name: 'Nook Field Guide' })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('nook_onboarded_v1')).toBe('1');
+
+    // Verify updated handle persisted in Passport
+    fireEvent.click(screen.getByRole('button', { name: 'Passport' }));
+    expect(screen.getByText(/🧭 @nova_scout/)).toBeInTheDocument();
+  });
+
+  it('navigates across all 5 tabs and switches city to Kyoto updating active gems and trails', async () => {
+    window.localStorage.setItem('nook_onboarded_v1', '1');
     const { default: App } = await import('./App');
     render(<App />);
 
     expect(screen.getByText('nook')).toBeInTheDocument();
-    expect(screen.getByLabelText('Select city')).toHaveValue('Lisbon');
+    const citySelect = screen.getByLabelText('Select city');
+    expect(citySelect).toHaveValue('Lisbon');
 
-    // Radar tab active initially
+    // 1. Radar tab active initially with Lisbon gems
     expect(screen.getByText(/FOG CLEARED/i)).toBeInTheDocument();
+    expect(screen.getByText('Mossy Lantern Espresso')).toBeInTheDocument();
 
-    // Switch to Trails
-    fireEvent.click(screen.getByRole('button', { name: /trails/i }));
+    // 2. Trails tab
+    fireEvent.click(screen.getByRole('button', { name: 'Trails' }));
     expect(screen.getByRole('heading', { name: 'Mystery Trails' })).toBeInTheDocument();
+    expect(screen.getByText('Back-Alley Doors & Espresso')).toBeInTheDocument();
 
-    // Switch to Shutter Camera
-    fireEvent.click(screen.getByRole('button', { name: /open camera shutter/i }));
-    expect(screen.getByText(/Snap & Develop Polaroid/i)).toBeInTheDocument();
+    // 3. Open Camera Shutter tab
+    fireEvent.click(screen.getByRole('button', { name: 'Open Camera Shutter' }));
+    expect(screen.getByText('Arcade Viewfinder')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Snap & Develop Polaroid/i })).toBeInTheDocument();
 
-    // Switch to Passport
-    fireEvent.click(screen.getByRole('button', { name: /passport/i }));
-    expect(screen.getByText(/Collectible Sticker Book/i)).toBeInTheDocument();
+    // 4. Passport tab
+    fireEvent.click(screen.getByRole('button', { name: 'Passport' }));
+    expect(screen.getByText('Collectible Sticker Book')).toBeInTheDocument();
 
-    // Switch to Board
-    fireEvent.click(screen.getByRole('button', { name: /board/i }));
-    expect(screen.getByText(/City Leaderboards/i)).toBeInTheDocument();
+    // 5. Board tab
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(screen.getByText('City Leaderboards')).toBeInTheDocument();
+
+    // Switch city to Kyoto -> updates trails and radar gems
+    fireEvent.change(citySelect, { target: { value: 'Kyoto' } });
+    expect(citySelect).toHaveValue('Kyoto');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trails' }));
+    expect(screen.getByText('Lantern Lanes After Dusk')).toBeInTheDocument();
+    expect(screen.queryByText('Back-Alley Doors & Espresso')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Radar' }));
+    expect(screen.getByLabelText(/Kyoto live radar map/i)).toBeInTheDocument();
+    expect(screen.getByText('Cedar Courtyard Matcha')).toBeInTheDocument();
+    expect(screen.queryByText('Mossy Lantern Espresso')).not.toBeInTheDocument();
+    expect(screen.getByText('After Hours Lantern Hunt')).toBeInTheDocument();
+  });
+
+  it('handles Radar exploration: walking N/E updates map state, opening GemDetailSheet shows graduation meter, voting increments count, and Angle Match enters camera matching mode', async () => {
+    window.localStorage.setItem('nook_onboarded_v1', '1');
+    const { default: App } = await import('./App');
+    const { container } = render(<App />);
+
+    const radarMap = screen.getByRole('application', {
+      name: /Lisbon live radar map/i,
+    });
+    // Initially only 1 breadcrumb point so no player breadcrumb polyline
+    expect(radarMap.querySelector('polyline[stroke="var(--nook-accent)"]')).toBeNull();
+
+    // Read initial distance to Mossy Lantern Espresso
+    const gemButton = screen.getByRole('button', { name: /Mossy Lantern Espresso/i });
+    const initialDistanceMatch = gemButton.textContent?.match(/(\d+)m/);
+    expect(initialDistanceMatch).not.toBeNull();
+
+    // Walk North and East multiple times to move player & clear more fog
+    const walkNorth = screen.getByRole('button', { name: 'Walk North' });
+    const walkEast = screen.getByRole('button', { name: 'Walk East' });
+    fireEvent.click(walkNorth);
+    fireEvent.click(walkEast);
+    fireEvent.click(walkEast);
+
+    // Player breadcrumb trail polyline is now rendered on the SVG map
+    const playerBreadcrumb = radarMap.querySelector('polyline[stroke="var(--nook-accent)"]');
+    expect(playerBreadcrumb).not.toBeNull();
+    expect(playerBreadcrumb?.getAttribute('points')?.split(' ').length).toBeGreaterThanOrEqual(4);
+
+    // Distance to Mossy Lantern Espresso updated after walking East/North
+    const updatedGemButton = screen.getByRole('button', { name: /Mossy Lantern Espresso/i });
+    const updatedDistanceMatch = updatedGemButton.textContent?.match(/(\d+)m/);
+    expect(updatedDistanceMatch?.[1]).not.toBe(initialDistanceMatch?.[1]);
+
+    // Click gem to open GemDetailSheet
+    fireEvent.click(updatedGemButton);
+
+    const detailDialog = screen.getByRole('dialog');
+    expect(within(detailDialog).getByRole('heading', { name: 'Mossy Lantern Espresso' })).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Crowd Graduation Meter')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('2 / 10 snaps')).toBeInTheDocument();
+    expect(within(detailDialog).getByText(/graduates to Found Out/i)).toBeInTheDocument();
+
+    // Click Worth the detour -> vote count increments 19 -> 20
+    const voteBtn = within(detailDialog).getByRole('button', { name: /Worth the detour \(19\)/i });
+    fireEvent.click(voteBtn);
+    await waitFor(() => {
+      expect(
+        within(detailDialog).getByRole('button', { name: /Worth the detour \(20\)/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Click Angle Match -> switches to CameraView in matching mode
+    fireEvent.click(within(detailDialog).getByRole('button', { name: /Angle Match/i }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Matching @gem')).toBeInTheDocument();
+    expect(screen.getByText('Mossy Lantern Espresso')).toBeInTheDocument();
+    expect(screen.getByText('Ghost Guide · Mossy Lantern Espresso')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Angle Match\s*\+90 XP/i })).toBeInTheDocument();
+    expect(container.querySelector('canvas')).toBeInTheDocument();
+  });
+
+  it('submits Snap & Develop Polaroid with graceful canvas fallback, opens PolaroidRevealModal, and View in Passport shows new gem & updated XP', async () => {
+    window.localStorage.setItem('nook_onboarded_v1', '1');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const toDataUrlSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL');
+
+    const { default: App } = await import('./App');
+    render(<App />);
+
+    // Open Camera Shutter
+    fireEvent.click(screen.getByRole('button', { name: 'Open Camera Shutter' }));
+
+    // Enter custom spot title and field note
+    const titleInput = screen.getByLabelText('Spot Title');
+    fireEvent.change(titleInput, { target: { value: 'Secret Fig Archway' } });
+    const noteInput = screen.getByLabelText('Field Note (Optional)');
+    fireEvent.change(noteInput, { target: { value: 'Quiet stone bench under figs' } });
+
+    // Submit Snap & Develop Polaroid (gracefully handles jsdom null 2d context)
+    fireEvent.click(screen.getByRole('button', { name: /Snap & Develop Polaroid/i }));
+
+    const revealDialog = await screen.findByRole('dialog');
+    expect(toDataUrlSpy).toHaveBeenCalled();
+    expect(within(revealDialog).getByText('Developing Polaroid...')).toBeInTheDocument();
+    expect(within(revealDialog).getByText('Secret Fig Archway')).toBeInTheDocument();
+    expect(within(revealDialog).getByText('XP Breakdown')).toBeInTheDocument();
+
+    // Advance developing timer (1450ms) -> Stamped to Passport!
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(within(revealDialog).getByText('Stamped to Passport!')).toBeInTheDocument();
+    const totalEarnedRow = within(revealDialog).getByText('Total Earned').parentElement;
+    expect(totalEarnedRow).not.toBeNull();
+    const totalEarnedMatch = totalEarnedRow?.textContent?.match(/\+(\d+)\s*XP/);
+    expect(totalEarnedMatch).not.toBeNull();
+    const earnedXp = Number(totalEarnedMatch?.[1]);
+    expect(earnedXp).toBeGreaterThan(0);
+
+    // Click View in Passport -> navigates to Passport with new gem & updated Total XP
+    fireEvent.click(within(revealDialog).getByRole('button', { name: /View in Passport/i }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Collectible Sticker Book')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /My Snaps \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByText('Secret Fig Archway')).toBeInTheDocument();
+
+    // Initial local scout XP is 120; verify TOTAL XP updated to 120 + earnedXp
+    const expectedTotal = (120 + earnedXp).toLocaleString();
+    expect(screen.getByText('TOTAL XP').parentElement).toHaveTextContent(expectedTotal);
+  });
+
+  it('runs Mystery Trails & Hot/Cold flow: shows CROPPED CLUE, locked Mystery Stop, warmth meter, and advances via Simulate Arrival to completion', async () => {
+    window.localStorage.setItem('nook_onboarded_v1', '1');
+    const { default: App } = await import('./App');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trails' }));
+
+    // Start first Lisbon trail ("Back-Alley Doors & Espresso", 3 stops)
+    const startButtons = screen.getAllByRole('button', { name: /Start Hunt/i });
+    fireEvent.click(startButtons[0]);
+
+    const runner = screen.getByRole('region', { name: 'Active Trail Runner' });
+    expect(within(runner).getByText('Stop 1 of 3')).toBeInTheDocument();
+    expect(within(runner).getByText('CROPPED CLUE')).toBeInTheDocument();
+    expect(within(runner).getByText('The Ivy Arch Espresso Counter')).toBeInTheDocument();
+    expect(within(runner).getAllByText('??? Mystery Stop').length).toBeGreaterThanOrEqual(2);
+
+    // Hot & Cold meter & distance readout
+    const signalWarmthLabel = within(runner).getByText('Signal Warmth');
+    expect(signalWarmthLabel).toBeInTheDocument();
+    expect(signalWarmthLabel.parentElement).toHaveTextContent(/\d+%/);
+    expect(within(runner).getByText(/\d+m (N|NE|E|SE|S|SW|W|NW)/)).toBeInTheDocument();
+
+    // Advance Stop 1 -> Stop 2
+    fireEvent.click(within(runner).getByRole('button', { name: 'Simulate Arrival' }));
+    await waitFor(() => {
+      expect(within(runner).getByText('Stop 2 of 3')).toBeInTheDocument();
+    });
+    expect(within(runner).getByText('#1 The Ivy Arch Espresso Counter')).toBeInTheDocument();
+    expect(within(runner).getByText('The Marmalade Stair Guardian')).toBeInTheDocument();
+
+    // Advance Stop 2 -> Stop 3
+    fireEvent.click(within(runner).getByRole('button', { name: 'Simulate Arrival' }));
+    await waitFor(() => {
+      expect(within(runner).getByText('Stop 3 of 3')).toBeInTheDocument();
+    });
+    expect(within(runner).getByText('Cobalt Tile Sunset Arch')).toBeInTheDocument();
+
+    // Advance Stop 3 -> Completed!
+    fireEvent.click(within(runner).getByRole('button', { name: 'Simulate Arrival' }));
+    await waitFor(() => {
+      expect(within(runner).getByText('Completed!')).toBeInTheDocument();
+    });
+    expect(within(runner).getByText('Trail Complete!')).toBeInTheDocument();
+    expect(within(runner).getByText(/earned \+180 XP!/i)).toBeInTheDocument();
+  });
+
+  it('switches all 4 Split Leaderboards tabs (Weekly, Trailblazers, Deepest Cut, Districts) and displays YOU badge', async () => {
+    window.localStorage.setItem('nook_onboarded_v1', '1');
+    const { default: App } = await import('./App');
+    render(<App />);
+
+    // First snap a gem as current scout so YOU also appears in Deepest Cut & Districts
+    fireEvent.click(screen.getByRole('button', { name: 'Open Camera Shutter' }));
+    fireEvent.change(screen.getByLabelText('District'), { target: { value: 'Graça' } });
+    fireEvent.change(screen.getByLabelText('Spot Title'), {
+      target: { value: 'Graça Limestone Terrace' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Snap & Develop Polaroid/i }));
+    const revealDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(revealDialog).getByRole('button', { name: /Keep Exploring/i }));
+
+    // Navigate to Board
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(screen.getByText('City Leaderboards')).toBeInTheDocument();
+
+    // 1. Weekly (default)
+    expect(screen.getByText("This Week's Explorers")).toBeInTheDocument();
+    expect(screen.getByText('Resets Monday')).toBeInTheDocument();
+    expect(screen.getByText('YOU')).toBeInTheDocument();
+    expect(screen.getByText('@mika_roam')).toBeInTheDocument();
+
+    // 2. Trailblazers
+    fireEvent.click(screen.getByRole('button', { name: 'Trailblazers' }));
+    expect(screen.getByText('Top Trailblazers')).toBeInTheDocument();
+    expect(screen.getByText('Royalties + Crossed Paths × 25')).toBeInTheDocument();
+    expect(screen.getByText('YOU')).toBeInTheDocument();
+    expect(screen.getAllByText(/PTS$/).length).toBeGreaterThan(0);
+
+    // 3. Deepest Cut
+    fireEvent.click(screen.getByRole('button', { name: 'Deepest Cut' }));
+    expect(screen.getByText('Deepest Cut', { selector: 'h3' })).toBeInTheDocument();
+    expect(screen.getByText('Quality over spam')).toBeInTheDocument();
+    expect(screen.getByText('YOU')).toBeInTheDocument();
+    expect(screen.getAllByText(/avg XP$/).length).toBeGreaterThan(0);
+
+    // 4. Districts
+    fireEvent.click(screen.getByRole('button', { name: 'Districts' }));
+    expect(screen.getByText('Neighborhood Scouts')).toBeInTheDocument();
+    expect(screen.getByText('Lisbon districts')).toBeInTheDocument();
+    expect(screen.getByText('Alfama')).toBeInTheDocument();
+    expect(screen.getByText('Graça')).toBeInTheDocument();
+    expect(screen.getByText('YOU')).toBeInTheDocument();
   });
 });

@@ -37,8 +37,8 @@ interface SnapMetrics {
 }
 
 interface CapturedSnap {
-  dataUrl: string;
-  blob: Blob;
+  dataUrl: string | null;
+  blob: Blob | null;
   metrics: SnapMetrics;
 }
 
@@ -111,16 +111,19 @@ function analyzeCanvasPixels(
 
 async function canvasToJpeg(
   canvas: HTMLCanvasElement,
-): Promise<{ blob: Blob; dataUrl: string }> {
+): Promise<{ blob: Blob | null; dataUrl: string | null }> {
   const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-  const blob = await new Promise<Blob>((resolve) => {
+  if (!dataUrl || dataUrl === 'data:,') {
+    return { blob: null, dataUrl: null };
+  }
+  const blob = await new Promise<Blob | null>((resolve) => {
+    if (typeof canvas.toBlob !== 'function') {
+      resolve(null);
+      return;
+    }
     canvas.toBlob(
       (b) => {
-        if (b) {
-          resolve(b);
-          return;
-        }
-        resolve(new Blob([dataUrl], { type: 'image/jpeg' }));
+        resolve(b);
       },
       'image/jpeg',
       0.88,
@@ -970,7 +973,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             width={640}
             height={480}
             className={
-              !capturedSnap && sourceMode === 'scene'
+              !capturedSnap?.dataUrl && sourceMode === 'scene'
                 ? 'h-full w-full object-cover'
                 : 'hidden'
             }
@@ -983,14 +986,14 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
             playsInline
             muted
             className={
-              !capturedSnap && sourceMode === 'live'
+              !capturedSnap?.dataUrl && sourceMode === 'live'
                 ? 'h-full w-full object-cover'
                 : 'hidden'
             }
           />
 
           {/* Captured Photo Preview */}
-          {capturedSnap && (
+          {capturedSnap?.dataUrl && (
             <img
               src={capturedSnap.dataUrl}
               alt="Captured viewfinder preview"
