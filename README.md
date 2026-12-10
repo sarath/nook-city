@@ -1,4 +1,35 @@
-# nook — Skip the crowd. Find the hidden city.
+<div align="center">
+
+# nook
+
+### *Skip the crowd. Find the hidden city.*
+
+<a href="./design/README.md">
+  <img src="./design/nook-poster.jpg" alt="nook — Skip the crowd, find the hidden city" width="420" />
+</a>
+
+<br />
+
+<p>
+  <strong>Skip the tourist traps and play the city like a live treasure hunt.</strong><br />
+  <strong>nook</strong> is a real-time, phone-first photo and trail game for curious travelers and locals. Wander down quiet blocks to clear the city's fog of war, spot fellow explorers on a live radar, follow cropped photo clues along mystery breadcrumb trails, and snap hidden local gems for instant Polaroid stamps and weekly city bragging rights.
+</p>
+
+<br />
+
+<a href="./design/README.md">
+  <img src="./design/cta-design-button.svg" alt="Open nook Design & Mockups" />
+</a>
+
+<br />
+
+[**Style Guide**](./design/style-guide.html) · [**Feature Mockups**](./design/mockups.html) · [**SVG Icon Sets**](./design/icons/) · [**Design Docs**](./design/README.md)
+
+</div>
+
+---
+
+## Overview
 
 A phone-first, real-time hidden-gem travel game built with React 19, TypeScript, Tailwind CSS v4, and Supabase (PostgreSQL, Realtime Postgres Changes + Presence + Broadcast, Storage, and Edge Functions), deployed to Vercel with automated CI/CD on push to `main`.
 

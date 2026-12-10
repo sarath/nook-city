@@ -1,0 +1,1291 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>nook — Brand Style Guide, Themes, Icon Sets & Poster</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --background: #F7F3E9;
+      --foreground: #1C1B18;
+      --card: #FFFDF8;
+      --card-foreground: #1C1B18;
+      --secondary: #EFE9DA;
+      --muted-foreground: #57534A;
+      --border: #D5CCB8;
+      --radius: 14px;
+      --font-sans: 'Plus Jakarta Sans', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    body {
+      background: var(--background);
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+      font-family: var(--font-sans, 'Plus Jakarta Sans', 'Avenir Next', 'Segoe UI', system-ui, sans-serif);
+      color: var(--foreground);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+    }
+
+    .card {
+      background: var(--card);
+      color: var(--card-foreground);
+      border: 1px solid var(--border);
+      border-radius: var(--radius, 12px);
+      padding: 16px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted-foreground);
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--foreground);
+    }
+
+    .section-sub {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    /* Section 1: Identity + Tokens */
+    .brand-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #F7F3E9;
+      border: 2px solid #1C1B18;
+      box-shadow: 0 3px 0 #1C1B18;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-word-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .brand-word {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .brand-tag {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #FF5A36;
+      color: #FFFDF8;
+      border: 1.5px solid #1C1B18;
+    }
+
+    .brand-tagline {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      margin-top: 3px;
+    }
+
+    .app-icon-variants {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mini-app-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid var(--border);
+    }
+
+    .token-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .token-pill {
+      background: var(--secondary);
+      border: 1px solid var(--border);
+      border-radius: calc(var(--radius, 12px) - 3px);
+      padding: 8px 10px;
+    }
+
+    .token-label {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted-foreground);
+    }
+
+    .token-val {
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--foreground);
+      margin-top: 2px;
+    }
+
+    .palette-row {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .swatch {
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--secondary);
+    }
+
+    .swatch-chip {
+      height: 26px;
+      width: 100%;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+    }
+
+    .swatch-meta {
+      padding: 4px 5px;
+    }
+
+    .swatch-name {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--foreground);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .swatch-hex {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 8.5px;
+      color: var(--muted-foreground);
+    }
+
+    .badge-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .game-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 10px;
+      font-weight: 700;
+      border: 1.5px solid #1C1B18;
+      box-shadow: 0 2px 0 #1C1B18;
+      cursor: pointer;
+      transition: transform 120ms ease, box-shadow 120ms ease;
+      user-select: none;
+    }
+
+    .game-pill:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 #1C1B18;
+    }
+
+    /* Section 2: 3 Best Theme Samples */
+    .samples-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .sample-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .phone-frame {
+      border-radius: 24px;
+      padding: 8px;
+      border: 2px solid var(--border);
+      background: var(--secondary);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-screen {
+      border-radius: 17px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 368px;
+      position: relative;
+    }
+
+    /* Theme 1: Field Journal */
+    .t-journal {
+      background: #F7F3E9;
+      color: #1C1B18;
+      border: 1.5px solid #1C1B18;
+    }
+    .t-journal .ph-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px 6px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .t-journal .live-chip {
+      background: #FFFDF8;
+      border: 1.5px solid #1C1B18;
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 9px;
+      font-family: var(--font-mono, monospace);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .t-journal .radar-box {
+      margin: 0 9px;
+      height: 112px;
+      border-radius: 12px;
+      border: 1.5px solid #1C1B18;
+      background: #E8E1CF;
+      position: relative;
+      overflow: hidden;
+    }
+    .t-journal .polaroid {
+      margin: 8px 9px 0;
+      background: #FFFDF8;
+      border: 1.5px solid #1C1B18;
+      box-shadow: 0 3px 0 #1C1B18;
+      border-radius: 12px;
+      padding: 7px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .t-journal .dock {
+      margin: 8px 9px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #FFFDF8;
+      border: 1.5px solid #1C1B18;
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+
+    /* Theme 2: After Hours */
+    .t-afterhours {
+      background: #0E1116;
+      color: #F4F1EA;
+      border: 1.5px solid #2A3241;
+    }
+    .t-afterhours .ph-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px 6px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .t-afterhours .live-chip {
+      background: rgba(54, 229, 163, 0.14);
+      color: #36E5A3;
+      border: 1px solid rgba(54, 229, 163, 0.45);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 9px;
+      font-family: var(--font-mono, monospace);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .t-afterhours .radar-box {
+      margin: 0 9px;
+      height: 128px;
+      border-radius: 12px;
+      border: 1px solid #2A3241;
+      background: radial-gradient(circle at 50% 54%, #1A2B2A 0%, #10151D 72%);
+      position: relative;
+      overflow: hidden;
+    }
+    .t-afterhours .hud-card {
+      margin: 8px 9px 0;
+      background: #171C24;
+      border: 1px solid #2E3748;
+      border-radius: 12px;
+      padding: 8px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .t-afterhours .dock {
+      margin: 8px 9px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #171C24;
+      border: 1px solid #2E3748;
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+
+    /* Theme 3: Sunbaked Zine */
+    .t-zine {
+      background: #F2ECE1;
+      color: #121629;
+      border: 1.5px solid #121629;
+    }
+    .t-zine .ph-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px 6px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .t-zine .live-chip {
+      background: #FFBD1B;
+      color: #121629;
+      border: 1.5px solid #121629;
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 9px;
+      font-family: var(--font-mono, monospace);
+      font-weight: 700;
+    }
+    .t-zine .clue-card {
+      margin: 0 9px;
+      background: #FFFFFF;
+      border: 1.5px solid #121629;
+      box-shadow: 3px 3px 0 #2653EB;
+      border-radius: 10px;
+      padding: 7px;
+    }
+    .t-zine .board-card {
+      margin: 8px 9px 0;
+      background: #FFFFFF;
+      border: 1.5px solid #121629;
+      border-radius: 10px;
+      padding: 7px 8px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 6px;
+    }
+    .t-zine .dock {
+      margin: 8px 9px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #2653EB;
+      color: #FFFFFF;
+      border: 1.5px solid #121629;
+      border-radius: 12px;
+      padding: 4px 10px;
+    }
+
+    .sample-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 2px 4px;
+    }
+
+    .sample-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .sample-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    .sample-rec {
+      font-family: var(--font-mono, monospace);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #2D7A5E;
+      color: #FFFDF8;
+    }
+
+    .sample-desc {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      line-height: 1.35;
+    }
+
+    .mini-dots {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    .mini-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(128, 128, 128, 0.45);
+    }
+
+    /* Section 3: Icon Sets */
+    .theme-tabs {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--secondary);
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .theme-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted-foreground);
+      font-family: var(--font-sans, system-ui, sans-serif);
+      font-size: 10.5px;
+      font-weight: 650;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .theme-tab.active {
+      background: var(--card);
+      color: var(--foreground);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+
+    .icon-set-group {
+      margin-top: 10px;
+    }
+
+    .icon-set-label {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted-foreground);
+      margin-bottom: 7px;
+    }
+
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .icon-tile {
+      border-radius: 10px;
+      padding: 9px 6px 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1.5px solid var(--icon-border, #1C1B18);
+      background: var(--icon-bg, #F7F3E9);
+      color: var(--icon-ink, #1C1B18);
+      box-shadow: 0 2px 0 var(--icon-shadow, #1C1B18);
+      transition: transform 120ms ease;
+    }
+
+    .icon-tile:hover {
+      transform: translateY(-1px);
+    }
+
+    .icon-tile svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+
+    .icon-tile .accent-fill {
+      fill: var(--icon-accent, #FF5A36);
+      fill-opacity: 0.24;
+    }
+
+    .icon-tile .accent-solid {
+      fill: var(--icon-accent, #FF5A36);
+    }
+
+    .icon-tile .accent-stroke {
+      stroke: var(--icon-accent, #FF5A36);
+    }
+
+    .icon-name {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 9px;
+      font-weight: 600;
+      text-align: center;
+      line-height: 1.15;
+      opacity: 0.9;
+    }
+
+    /* Section 4: Poster Showcase */
+    .poster-layout {
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .poster-frame {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #1C1B18;
+      box-shadow: 0 4px 0 #1C1B18;
+      background: #F7F3E9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .poster-frame img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .poster-specs {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .spec-block {
+      background: var(--secondary);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .spec-title {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted-foreground);
+      margin-bottom: 4px;
+    }
+
+    .spec-body {
+      font-size: 11.5px;
+      color: var(--foreground);
+      line-height: 1.4;
+    }
+
+    @media (max-width: 640px) {
+      .token-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .palette-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .samples-grid {
+        grid-template-columns: 1fr;
+      }
+      .icon-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .poster-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stack">
+    <!-- SECTION 1: STYLE GUIDE & BRAND TOKENS -->
+    <section class="card">
+      <div class="brand-hero">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-label="nook app emblem">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+              <path d="M5 19V9a4 4 0 0 1 4-4h10" stroke="#1C1B18" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M9 19V11a2 2 0 0 1 2-2h8" stroke="#2D7A5E" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.5 3"/>
+              <circle cx="15.5" cy="14.5" r="4" fill="#FF5A36" stroke="#1C1B18" stroke-width="1.8"/>
+              <circle cx="15.5" cy="14.5" r="1.4" fill="#FFFDF8"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-word-row">
+              <span class="brand-word">nook</span>
+              <span class="brand-tag">STYLE GUIDE v1</span>
+            </div>
+            <div class="brand-tagline">Skip the crowd. Find the hidden city. · Tactile Radar Toy × Polaroid Passport</div>
+          </div>
+        </div>
+
+        <div class="app-icon-variants" title="App icon variants across themes">
+          <a href="./mockups.html" style="font-family:var(--font-mono);font-size:10px;font-weight:700;text-decoration:none;padding:5px 9px;border-radius:999px;border:1.5px solid #1C1B18;background:#FF5A36;color:#FFFDF8;box-shadow:0 2px 0 #1C1B18;margin-right:4px;">MOCKUPS →</a>
+          <div class="mini-app-icon" style="background:#F7F3E9;border-color:#1C1B18;" title="Field Journal Icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M5 19V9a4 4 0 0 1 4-4h10" stroke="#1C1B18" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="15" cy="15" r="4" fill="#FF5A36" stroke="#1C1B18" stroke-width="1.8"/>
+            </svg>
+          </div>
+          <div class="mini-app-icon" style="background:#0E1116;border-color:#36E5A3;" title="After Hours Icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M5 19V9a4 4 0 0 1 4-4h10" stroke="#36E5A3" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="15" cy="15" r="4" fill="#FF6B3D"/>
+            </svg>
+          </div>
+          <div class="mini-app-icon" style="background:#2653EB;border-color:#121629;" title="Sunbaked Zine Icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M5 19V9a4 4 0 0 1 4-4h10" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="15" cy="15" r="4" fill="#FFBD1B" stroke="#121629" stroke-width="1.8"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="token-grid">
+        <div class="token-pill">
+          <div class="token-label">Display / UI Font</div>
+          <div class="token-val">Plus Jakarta / Rounded</div>
+        </div>
+        <div class="token-pill">
+          <div class="token-label">Telemetry / XP</div>
+          <div class="token-val">JetBrains Mono Tabular</div>
+        </div>
+        <div class="token-pill">
+          <div class="token-label">Tactile Borders</div>
+          <div class="token-val">2px Ink + 3px Hard Offset</div>
+        </div>
+        <div class="token-pill">
+          <div class="token-label">Radii &amp; Motion</div>
+          <div class="token-val">16px Card · 180ms Spring</div>
+        </div>
+      </div>
+
+      <div class="palette-row">
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#F7F3E9;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Paper</div><div class="swatch-hex">#F7F3E9</div></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#FFFDF8;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Alabaster</div><div class="swatch-hex">#FFFDF8</div></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#1C1B18;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Espresso</div><div class="swatch-hex">#1C1B18</div></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#FF5A36;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Flare</div><div class="swatch-hex">#FF5A36</div></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#2D7A5E;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Moss</div><div class="swatch-hex">#2D7A5E</div></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#F2B705;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Amber</div><div class="swatch-hex">#F2B705</div></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#6B4EFF;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Dusk</div><div class="swatch-hex">#6B4EFF</div></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#0E1116;"></div>
+          <div class="swatch-meta"><div class="swatch-name">Asphalt</div><div class="swatch-hex">#0E1116</div></div>
+        </div>
+      </div>
+
+      <div class="badge-strip">
+        <span class="section-kicker" style="margin-right:4px;">Tactile Rarity Stamps:</span>
+        <span class="game-pill" style="background:#2D7A5E;color:#FFFDF8;">★ UNCHARTED 3x</span>
+        <span class="game-pill" style="background:#FF5A36;color:#FFFDF8;">● HIDDEN GEM 2x</span>
+        <span class="game-pill" style="background:#F2B705;color:#1C1B18;">⚡ LOCAL PICK 1.5x</span>
+        <span class="game-pill" style="background:#6B4EFF;color:#FFFDF8;">✦ CROSSED PATHS +50</span>
+        <span class="game-pill" style="background:#E8E1CF;color:#57534A;border-style:dashed;box-shadow:none;">TOURIST TRAP +5</span>
+      </div>
+    </section>
+
+    <!-- SECTION 2: 3 BEST THEME SAMPLES -->
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Theme Explorations · Phone-First UI</div>
+          <div class="section-title">3 Best Theme Samples for nook</div>
+        </div>
+        <div class="section-sub">Each shown on a live gameplay screen (Radar, Night Blitz, Mystery Trail)</div>
+      </div>
+
+      <div class="samples-grid">
+        <!-- SAMPLE 1: FIELD JOURNAL -->
+        <div class="sample-col">
+          <div class="phone-frame">
+            <div class="phone-screen t-journal">
+              <div class="ph-bar">
+                <span style="font-weight:800;letter-spacing:-0.03em;font-size:12px;">nook</span>
+                <span class="live-chip"><span style="width:6px;height:6px;border-radius:99px;background:#2D7A5E;display:inline-block;"></span>14 scouts</span>
+              </div>
+              <div class="radar-box">
+                <svg width="100%" height="100%" viewBox="0 0 180 112" preserveAspectRatio="xMidYMid slice">
+                  <rect width="180" height="112" fill="#DDD4BF"/>
+                  <path d="M0 30 L180 22 M0 74 L180 84 M48 0 L38 112 M122 0 L138 112" stroke="#C9BFA7" stroke-width="4" fill="none"/>
+                  <circle cx="92" cy="56" r="44" fill="#F7F3E9" fill-opacity="0.72" stroke="#2D7A5E" stroke-width="1.2" stroke-dasharray="3 3"/>
+                  <path d="M52 72 Q78 64 92 56 T132 36" stroke="#2D7A5E" stroke-width="2" stroke-dasharray="3 3" fill="none"/>
+                  <circle cx="54" cy="40" r="4" fill="#6B4EFF" stroke="#FFFDF8" stroke-width="1.5"/>
+                  <circle cx="144" cy="76" r="4" fill="#2D7A5E" stroke="#FFFDF8" stroke-width="1.5"/>
+                  <circle cx="132" cy="36" r="10" fill="#FF5A36" fill-opacity="0.24"/>
+                  <circle cx="132" cy="36" r="5" fill="#FF5A36" stroke="#1C1B18" stroke-width="1.5"/>
+                  <circle cx="92" cy="56" r="4.5" fill="#1C1B18" stroke="#FFFDF8" stroke-width="1.5"/>
+                </svg>
+                <div style="position:absolute;bottom:5px;left:6px;background:#FFFDF8;border:1px solid #1C1B18;border-radius:99px;padding:1px 6px;font-size:8.5px;font-family:monospace;font-weight:700;">68% FOG CLEARED</div>
+              </div>
+
+              <div class="polaroid">
+                <div style="flex:1;min-height:84px;border-radius:8px;border:1.5px solid #1C1B18;background:linear-gradient(155deg,#25634D 0%,#3F8D6F 58%,#E5A93C 100%);position:relative;overflow:hidden;padding:6px;display:flex;flex-direction:column;justify-content:space-between;">
+                  <svg viewBox="0 0 140 70" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.28;pointer-events:none;">
+                    <path d="M12 70 V26 A28 28 0 0 1 68 26 V70" fill="#1C1B18"/>
+                    <circle cx="96" cy="24" r="10" fill="#FFFDF8"/>
+                    <path d="M84 70 L98 42 L114 70 Z" fill="#1C1B18"/>
+                  </svg>
+                  <div style="display:flex;justify-content:space-between;align-items:center;position:relative;">
+                    <span style="background:#FFFDF8;color:#1C1B18;border:1px solid #1C1B18;border-radius:99px;padding:1px 6px;font-size:8px;font-family:monospace;font-weight:800;">UNCHARTED 3x</span>
+                    <span style="background:#FF5A36;color:#FFFDF8;border:1px solid #1C1B18;border-radius:99px;padding:1px 6px;font-size:8px;font-family:monospace;font-weight:800;">+145 XP</span>
+                  </div>
+                  <div style="color:#FFFDF8;font-size:9px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,0.45);position:relative;">Zero tourists in frame ✓</div>
+                </div>
+                <div style="padding-top:6px;">
+                  <div style="font-size:11px;font-weight:800;line-height:1.2;">Mossy Lantern Espresso</div>
+                  <div style="font-size:9px;color:#57534A;font-family:monospace;margin-top:2px;">42m NE · @aya · ↑ 19 detours</div>
+                </div>
+              </div>
+
+              <div class="dock">
+                <span style="font-size:9.5px;font-weight:700;">Radar</span>
+                <span style="width:28px;height:28px;border-radius:99px;background:#FF5A36;border:2px solid #1C1B18;box-shadow:0 2px 0 #1C1B18;display:inline-flex;align-items:center;justify-content:center;">
+                  <span style="width:10px;height:10px;border-radius:99px;background:#FFFDF8;"></span>
+                </span>
+                <span style="font-size:9.5px;font-weight:700;">Trails</span>
+              </div>
+            </div>
+          </div>
+          <div class="sample-meta">
+            <div class="sample-title-row">
+              <span class="sample-name">01 · Field Journal</span>
+              <span class="sample-rec">RECOMMENDED</span>
+            </div>
+            <div class="sample-desc">Sunny paper, espresso ink &amp; flare orange. Ultra-legible outdoors with tactile Polaroid charm.</div>
+            <div class="mini-dots">
+              <span class="mini-dot" style="background:#F7F3E9;"></span>
+              <span class="mini-dot" style="background:#1C1B18;"></span>
+              <span class="mini-dot" style="background:#FF5A36;"></span>
+              <span class="mini-dot" style="background:#2D7A5E;"></span>
+              <span class="mini-dot" style="background:#F2B705;"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- SAMPLE 2: AFTER HOURS -->
+        <div class="sample-col">
+          <div class="phone-frame">
+            <div class="phone-screen t-afterhours">
+              <div class="ph-bar">
+                <span style="font-weight:800;letter-spacing:-0.03em;font-size:12px;color:#F4F1EA;">nook</span>
+                <span class="live-chip">BLITZ 2x · 18m</span>
+              </div>
+              <div class="radar-box">
+                <svg width="100%" height="100%" viewBox="0 0 180 128">
+                  <circle cx="90" cy="68" r="52" stroke="#243837" stroke-width="1" fill="none"/>
+                  <circle cx="90" cy="68" r="34" stroke="#2C4E4A" stroke-width="1" fill="none"/>
+                  <circle cx="90" cy="68" r="16" stroke="#36E5A3" stroke-opacity="0.5" stroke-width="1" fill="none"/>
+                  <path d="M90 68 L138 28" stroke="#36E5A3" stroke-width="1.5" stroke-opacity="0.6"/>
+                  <path d="M40 94 Q70 84 90 68 T130 42" stroke="#FF6B3D" stroke-width="2" stroke-dasharray="3 3" fill="none"/>
+                  <circle cx="130" cy="42" r="9" fill="#FF6B3D" fill-opacity="0.28"/>
+                  <circle cx="130" cy="42" r="4" fill="#FF6B3D"/>
+                  <circle cx="62" cy="44" r="3.5" fill="#36E5A3"/>
+                  <circle cx="90" cy="68" r="4.5" fill="#FFC847" stroke="#0E1116" stroke-width="1.5"/>
+                </svg>
+                <div style="position:absolute;top:6px;left:7px;font-family:monospace;font-size:8.5px;color:#36E5A3;font-weight:700;">HOTTER · 38m NE</div>
+                <div style="position:absolute;bottom:6px;right:7px;background:rgba(255,107,61,0.2);border:1px solid #FF6B3D;color:#FF9775;border-radius:99px;padding:1px 6px;font-size:8px;font-family:monospace;">CROSSED PATHS +50</div>
+              </div>
+
+              <div class="hud-card">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-size:8.5px;font-family:monospace;color:#FFC847;font-weight:700;">NIGHT STASH · 2x</span>
+                    <span style="font-size:8.5px;font-family:monospace;color:#8E9BAE;">23:14</span>
+                  </div>
+                  <div style="font-size:11.5px;font-weight:700;margin-top:4px;color:#F4F1EA;">Alley Gyoza Window</div>
+                  <div style="font-size:9.5px;color:#9BA6B8;margin-top:2px;">Look for the green awning past the bike rack.</div>
+                </div>
+                <div style="margin-top:6px;">
+                  <div style="display:flex;justify-content:space-between;font-family:monospace;font-size:8.5px;color:#36E5A3;margin-bottom:3px;">
+                    <span>PROXIMITY</span><span>82%</span>
+                  </div>
+                  <div style="height:6px;border-radius:99px;background:#242C38;overflow:hidden;">
+                    <div style="width:82%;height:100%;background:linear-gradient(90deg,#36E5A3,#FF6B3D);"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dock">
+                <span style="font-size:9.5px;color:#36E5A3;font-weight:700;">Radar</span>
+                <span style="width:28px;height:28px;border-radius:99px;background:#FF6B3D;box-shadow:0 0 12px rgba(255,107,61,0.65);display:inline-flex;align-items:center;justify-content:center;">
+                  <span style="width:10px;height:10px;border-radius:99px;background:#0E1116;"></span>
+                </span>
+                <span style="font-size:9.5px;color:#9BA6B8;font-weight:700;">Board</span>
+              </div>
+            </div>
+          </div>
+          <div class="sample-meta">
+            <div class="sample-title-row">
+              <span class="sample-name">02 · After Hours</span>
+            </div>
+            <div class="sample-desc">OLED night-mode radar with phosphor mint rings &amp; glowing telemetry for late-night hunts.</div>
+            <div class="mini-dots">
+              <span class="mini-dot" style="background:#0E1116;"></span>
+              <span class="mini-dot" style="background:#171C24;"></span>
+              <span class="mini-dot" style="background:#36E5A3;"></span>
+              <span class="mini-dot" style="background:#FF6B3D;"></span>
+              <span class="mini-dot" style="background:#FFC847;"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- SAMPLE 3: SUNBAKED ZINE -->
+        <div class="sample-col">
+          <div class="phone-frame">
+            <div class="phone-screen t-zine">
+              <div class="ph-bar">
+                <span style="font-weight:900;letter-spacing:-0.04em;font-size:12px;">nook*</span>
+                <span class="live-chip">TRAIL 2/4</span>
+              </div>
+
+              <div class="clue-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                  <span style="font-size:10px;font-weight:800;">Back-Alley Doors</span>
+                  <span style="font-family:monospace;font-size:8.5px;background:#E83E3A;color:#FFF;padding:1px 5px;border-radius:4px;font-weight:700;">CLUE</span>
+                </div>
+                <div style="height:64px;border-radius:7px;border:1.5px solid #121629;background:linear-gradient(120deg,#2653EB 0%,#5C84FF 60%,#FFBD1B 100%);display:flex;align-items:center;justify-content:center;color:#FFF;font-size:9.5px;font-weight:700;text-align:center;padding:6px;">
+                  [Cropped Photo Clue]<br/>Match the cobalt tile arch
+                </div>
+                <div style="font-family:monospace;font-size:8.5px;color:#4B5168;margin-top:5px;">+90 XP on angle match</div>
+              </div>
+
+              <div class="board-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #E2DDD2;padding-bottom:4px;">
+                  <span style="font-size:9.5px;font-weight:800;">WEEKLY CITY BOARD</span>
+                  <span style="font-family:monospace;font-size:8.5px;color:#2653EB;font-weight:700;">LISBON</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  <div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:700;">
+                    <span>1. @mika_roam</span><span style="font-family:monospace;">1,420</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:800;background:#FFBD1B;padding:2px 5px;border-radius:5px;border:1px solid #121629;">
+                    <span>2. YOU</span><span style="font-family:monospace;">1,290</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:9.5px;color:#4B5168;">
+                    <span>3. @teo_film</span><span style="font-family:monospace;">1,110</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:9.5px;color:#4B5168;">
+                    <span>4. @hana_walk</span><span style="font-family:monospace;">980</span>
+                  </div>
+                </div>
+                <div style="margin-top:auto;padding-top:4px;border-top:1px dashed #D6D0C4;font-family:monospace;font-size:8px;color:#4B5168;display:flex;justify-content:space-between;">
+                  <span>RESETS MON</span><span>TOP 10 SCOUT PIN</span>
+                </div>
+              </div>
+
+              <div class="dock">
+                <span style="font-size:9.5px;font-weight:700;">Clues</span>
+                <span style="width:28px;height:28px;border-radius:99px;background:#FFBD1B;border:1.5px solid #121629;display:inline-flex;align-items:center;justify-content:center;">
+                  <span style="width:10px;height:10px;border-radius:99px;background:#121629;"></span>
+                </span>
+                <span style="font-size:9.5px;font-weight:700;">Rank</span>
+              </div>
+            </div>
+          </div>
+          <div class="sample-meta">
+            <div class="sample-title-row">
+              <span class="sample-name">03 · Sunbaked Zine</span>
+            </div>
+            <div class="sample-desc">Editorial travel zine energy: bold cobalt, Kodak marigold, and crisp high-contrast blocks.</div>
+            <div class="mini-dots">
+              <span class="mini-dot" style="background:#F2ECE1;"></span>
+              <span class="mini-dot" style="background:#121629;"></span>
+              <span class="mini-dot" style="background:#2653EB;"></span>
+              <span class="mini-dot" style="background:#FFBD1B;"></span>
+              <span class="mini-dot" style="background:#E83E3A;"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: CUSTOM SVG ICON SETS -->
+    <section class="card" id="icon-showcase">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Vector Iconography · 24×24 Grid · 2px Round Stroke + Duotone</div>
+          <div class="section-title">Custom nook Icon Sets (24 Icons)</div>
+        </div>
+        <div class="theme-tabs" role="tablist" aria-label="Preview icons in theme">
+          <button class="theme-tab active" data-theme="journal" type="button">Field Journal</button>
+          <button class="theme-tab" data-theme="afterhours" type="button">After Hours</button>
+          <button class="theme-tab" data-theme="zine" type="button">Sunbaked Zine</button>
+        </div>
+      </div>
+
+      <div class="icon-set-group">
+        <div class="icon-set-label">Set A · Radar, Camera HUD &amp; Social</div>
+        <div class="icon-grid">
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 19V9a4 4 0 0 1 4-4h10"/>
+              <circle class="accent-fill accent-stroke" cx="15" cy="15" r="4"/>
+            </svg>
+            <span class="icon-name">nook-pin</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle class="accent-fill" cx="12" cy="12" r="9"/>
+              <circle cx="12" cy="12" r="5"/>
+              <path class="accent-stroke" d="M12 12l5-5"/>
+              <circle class="accent-solid" cx="12" cy="12" r="1.5" stroke="none"/>
+            </svg>
+            <span class="icon-name">radar</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/>
+              <circle class="accent-fill accent-stroke" cx="12" cy="12" r="4"/>
+            </svg>
+            <span class="icon-name">shutter</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="6" cy="18" r="2.2"/>
+              <path d="M8 17c3 0 2-5 5-5s2-5 5-5" stroke-dasharray="2.5 2.5"/>
+              <path class="accent-fill accent-stroke" d="M18 4l3 2-3 2V4z"/>
+              <path d="M18 4v6"/>
+            </svg>
+            <span class="icon-name">trail</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect class="accent-fill" x="5" y="4" width="14" height="16" rx="2"/>
+              <path d="M9 4v16"/>
+              <circle class="accent-stroke" cx="14" cy="11" r="2.2"/>
+              <path d="M12.5 16h3"/>
+            </svg>
+            <span class="icon-name">passport</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M4 17l2-9 6 4 6-4 2 9H4z"/>
+              <path d="M5 20h14"/>
+              <circle class="accent-solid" cx="12" cy="6" r="1.3" stroke="none"/>
+            </svg>
+            <span class="icon-name">crown</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill accent-stroke" d="M12 3l2.1 5.2L19.5 9l-4 3.7 1 5.3-4.5-2.6L7.5 18l1-5.3-4-3.7 5.4-.8L12 3z"/>
+            </svg>
+            <span class="icon-name">flare</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse class="accent-fill" cx="8.5" cy="14" rx="2.5" ry="4" transform="rotate(-15 8.5 14)"/>
+              <ellipse class="accent-fill" cx="15.5" cy="10" rx="2.5" ry="4" transform="rotate(15 15.5 10)"/>
+              <path class="accent-stroke" d="M12 5v2M12 17v2"/>
+            </svg>
+            <span class="icon-name">crossed</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M6 19v-7a6 6 0 0 1 12 0v7l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 19z"/>
+              <circle cx="10" cy="11.5" r="1" fill="currentColor" stroke="none"/>
+              <circle cx="14" cy="11.5" r="1" fill="currentColor" stroke="none"/>
+            </svg>
+            <span class="icon-name">ghost</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <polygon class="accent-fill accent-stroke" points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/>
+            </svg>
+            <span class="icon-name">compass</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M7 18a4 4 0 0 1-.4-7.9A5.5 5.5 0 0 1 17 9a3.5 3.5 0 0 1 .5 6.9H7z"/>
+              <path class="accent-stroke" d="M17 5l1.5-1.5M20 8h2"/>
+            </svg>
+            <span class="icon-name">fog-clear</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill accent-stroke" d="M12 4l6 6h-4v9h-4v-9H6l6-6z"/>
+            </svg>
+            <span class="icon-name">detour-up</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="icon-set-group">
+        <div class="icon-set-label">Set B · Hidden Gem Stamps &amp; Vibe Badges</div>
+        <div class="icon-grid">
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M5 20V11a7 7 0 0 1 14 0v9"/>
+              <path d="M9 20v-7a3 3 0 0 1 6 0v7"/>
+              <path d="M3 20h18"/>
+            </svg>
+            <span class="icon-name">alley</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M5 10h11v5a5 5 0 0 1-11 0v-5z"/>
+              <path d="M16 11h2a2 2 0 0 1 0 4h-2"/>
+              <path class="accent-stroke" d="M9 6c0-1 1-1.5 1-2.5M12 6c0-1 1-1.5 1-2.5"/>
+            </svg>
+            <span class="icon-name">espresso</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect class="accent-fill" x="8" y="9" width="8" height="11" rx="2"/>
+              <path d="M10 9V6h4v3"/>
+              <path class="accent-stroke" d="M14 5l4-1M15 7l4 1"/>
+            </svg>
+            <span class="icon-name">mural</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill accent-stroke" d="M6 19c0-7 5-13 13-13 0 8-6 13-13 13z"/>
+              <path d="M6 19l6-6"/>
+            </svg>
+            <span class="icon-name">courtyard</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M4 6a2 2 0 0 1 2-2h5v16H6a2 2 0 0 1-2-2V6z"/>
+              <path d="M20 6a2 2 0 0 0-2-2h-5v16h5a2 2 0 0 0 2-2V6z"/>
+            </svg>
+            <span class="icon-name">bookshop</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M4 19h16v-7l-4-3-4 3-4-3-4 3v7z"/>
+              <path d="M4 19h16"/>
+              <circle class="accent-stroke" cx="12" cy="5" r="1.5"/>
+            </svg>
+            <span class="icon-name">rooftop</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M6 18v-7L8 6l3 2h2l3-2 2 5v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/>
+              <circle cx="10" cy="13" r="0.9" fill="currentColor" stroke="none"/>
+              <circle cx="14" cy="13" r="0.9" fill="currentColor" stroke="none"/>
+            </svg>
+            <span class="icon-name">street-cat</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill" d="M4 12h16a8 8 0 0 1-16 0z"/>
+              <path d="M8 20h8"/>
+              <path class="accent-stroke" d="M12 12l6-7M15 12l5-5"/>
+            </svg>
+            <span class="icon-name">noodles</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect class="accent-fill" x="7" y="15" width="10" height="5" rx="1"/>
+              <path d="M10 15v-5a2 2 0 0 1 4 0v5"/>
+              <circle cx="12" cy="6" r="2"/>
+            </svg>
+            <span class="icon-name">quirky-spot</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="accent-fill accent-stroke" d="M7 16a5 5 0 0 1 10 0"/>
+              <path d="M3 16h18M12 5v2M5.6 9.6l1.4 1.4M18.4 9.6L17 11"/>
+            </svg>
+            <span class="icon-name">golden-hr</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 20V5"/>
+              <path class="accent-fill accent-stroke" d="M6 5h10l-2 4 2 4H6"/>
+            </svg>
+            <span class="icon-name">first-find</span>
+          </div>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect class="accent-fill" x="4" y="7" width="16" height="12" rx="2"/>
+              <circle cx="12" cy="13" r="3"/>
+              <path class="accent-stroke" d="M4 4l16 16"/>
+            </svg>
+            <span class="icon-name">no-traps</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: POSTER -->
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Campaign &amp; Splash Art</div>
+          <div class="section-title">nook Launch Poster</div>
+        </div>
+        <div class="section-sub">Risograph Field Journal Art Direction</div>
+      </div>
+      <div class="poster-layout">
+        <div class="poster-frame">
+          <img src="./nook-poster.jpg" alt="nook launch poster illustration" />
+        </div>
+        <div class="poster-specs">
+          <div class="spec-block">
+            <div class="spec-title">Concept &amp; Story</div>
+            <div class="spec-body">Framed from inside a quiet cobblestone archway looking into a sun-dappled hidden courtyard—a glowing Flare radar ping marks an espresso window while mainstream tourists pass obliviously outside.</div>
+          </div>
+          <div class="spec-block">
+            <div class="spec-title">Headline Lockup</div>
+            <div class="spec-body"><strong>nook</strong><br/><span style="font-family:monospace;font-size:10.5px;">SKIP THE CROWD · FIND THE HIDDEN CITY</span></div>
+          </div>
+          <div class="spec-block">
+            <div class="spec-title">Print &amp; Product Uses</div>
+            <div class="spec-body">3:4 risograph print palette (#F7F3E9 cream stock, #FF5A36 spot orange, #2D7A5E moss green, #1C1B18 charcoal keyline). Doubles as app onboarding splash &amp; city launch stickers.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const themes = {
+        journal: {
+          bg: '#F7F3E9',
+          ink: '#1C1B18',
+          border: '#1C1B18',
+          shadow: '#1C1B18',
+          accent: '#FF5A36'
+        },
+        afterhours: {
+          bg: '#171C24',
+          ink: '#F4F1EA',
+          border: '#2E3748',
+          shadow: '#080A0D',
+          accent: '#36E5A3'
+        },
+        zine: {
+          bg: '#FFFFFF',
+          ink: '#121629',
+          border: '#121629',
+          shadow: '#2653EB',
+          accent: '#FFBD1B'
+        }
+      };
+
+      const root = document.getElementById('icon-showcase');
+      const tabs = root.querySelectorAll('.theme-tab');
+
+      function applyTheme(name) {
+        const t = themes[name] || themes.journal;
+        root.style.setProperty('--icon-bg', t.bg);
+        root.style.setProperty('--icon-ink', t.ink);
+        root.style.setProperty('--icon-border', t.border);
+        root.style.setProperty('--icon-shadow', t.shadow);
+        root.style.setProperty('--icon-accent', t.accent);
+        tabs.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.theme === name);
+        });
+      }
+
+      tabs.forEach((btn) => {
+        btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
+      });
+    })();
+  </script>
+</body>
+</html>
+

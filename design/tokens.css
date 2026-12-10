@@ -1,0 +1,106 @@
+/* ==========================================================================
+   nook — Design Tokens & Theme System
+   Themes:
+     1. Field Journal (default / daylight) -> [data-theme="journal"]
+     2. After Hours (OLED night radar)     -> [data-theme="afterhours"]
+     3. Sunbaked Zine (retro editorial)    -> [data-theme="zine"]
+   ========================================================================== */
+
+:root,
+[data-theme="journal"] {
+  /* Core Surfaces & Ink */
+  --nook-bg: #F7F3E9;
+  --nook-surface: #FFFDF8;
+  --nook-surface-muted: #E8E1CF;
+  --nook-ink: #1C1B18;
+  --nook-ink-muted: #57534A;
+
+  /* Brand & Semantic Accents */
+  --nook-primary: #FF5A36;
+  --nook-primary-ink: #FFFDF8;
+  --nook-secondary: #2D7A5E;
+  --nook-secondary-ink: #FFFDF8;
+  --nook-amber: #F2B705;
+  --nook-amber-ink: #1C1B18;
+  --nook-plum: #6B4EFF;
+  --nook-plum-ink: #FFFDF8;
+
+  /* Tactile Borders & Shadows */
+  --nook-border-width: 2px;
+  --nook-border-color: #1C1B18;
+  --nook-shadow-color: #1C1B18;
+  --nook-shadow: 0 3px 0 #1C1B18;
+  --nook-shadow-sm: 0 2px 0 #1C1B18;
+
+  /* Radii & Motion */
+  --nook-radius-card: 16px;
+  --nook-radius-sm: 10px;
+  --nook-radius-pill: 999px;
+  --nook-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --nook-duration-snap: 180ms;
+
+  /* Typography */
+  --nook-font-sans: 'Plus Jakarta Sans', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --nook-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-theme="afterhours"] {
+  --nook-bg: #0E1116;
+  --nook-surface: #171C24;
+  --nook-surface-muted: #1E2632;
+  --nook-ink: #F4F1EA;
+  --nook-ink-muted: #9BA6B8;
+
+  --nook-primary: #FF6B3D;
+  --nook-primary-ink: #0E1116;
+  --nook-secondary: #36E5A3;
+  --nook-secondary-ink: #0E1116;
+  --nook-amber: #FFC847;
+  --nook-amber-ink: #0E1116;
+  --nook-plum: #8E75FF;
+  --nook-plum-ink: #0E1116;
+
+  --nook-border-width: 1.5px;
+  --nook-border-color: #2E3748;
+  --nook-shadow-color: #080A0D;
+  --nook-shadow: 0 3px 0 #080A0D;
+  --nook-shadow-sm: 0 2px 0 #080A0D;
+}
+
+[data-theme="zine"] {
+  --nook-bg: #F2ECE1;
+  --nook-surface: #FFFFFF;
+  --nook-surface-muted: #E6DFD1;
+  --nook-ink: #121629;
+  --nook-ink-muted: #4B5168;
+
+  --nook-primary: #2653EB;
+  --nook-primary-ink: #FFFFFF;
+  --nook-secondary: #FFBD1B;
+  --nook-secondary-ink: #121629;
+  --nook-amber: #FFBD1B;
+  --nook-amber-ink: #121629;
+  --nook-plum: #E83E3A;
+  --nook-plum-ink: #FFFFFF;
+
+  --nook-border-width: 2px;
+  --nook-border-color: #121629;
+  --nook-shadow-color: #2653EB;
+  --nook-shadow: 3px 3px 0 #2653EB;
+  --nook-shadow-sm: 2px 2px 0 #121629;
+  --nook-radius-card: 12px;
+}
+
+/* Tactile Pressable Helper */
+.nook-tactile {
+  border: var(--nook-border-width) solid var(--nook-border-color);
+  box-shadow: var(--nook-shadow);
+  transition:
+    transform var(--nook-duration-snap) var(--nook-ease-spring),
+    box-shadow var(--nook-duration-snap) var(--nook-ease-spring);
+}
+
+.nook-tactile:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--nook-shadow-color);
+}

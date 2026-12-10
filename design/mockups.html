@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>nook — Interactive Feature Mockups</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --background: #F7F3E9;
+      --foreground: #1C1B18;
+      --card: #FFFDF8;
+      --card-foreground: #1C1B18;
+      --secondary: #EFE9DA;
+      --muted-foreground: #57534A;
+      --border: #D5CCB8;
+      --radius: 14px;
+      --font-sans: 'Plus Jakarta Sans', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      /* Active nook theme tokens (default: Field Journal) */
+      --nk-bg: #F7F3E9;
+      --nk-surface: #FFFDF8;
+      --nk-muted-bg: #E8E1CF;
+      --nk-ink: #1C1B18;
+      --nk-muted-ink: #57534A;
+      --nk-primary: #FF5A36;
+      --nk-primary-ink: #FFFDF8;
+      --nk-secondary: #2D7A5E;
+      --nk-amber: #F2B705;
+      --nk-plum: #6B4EFF;
+      --nk-border: #1C1B18;
+      --nk-shadow: #1C1B18;
+    }
+
+    body {
+      background: var(--background);
+      color: var(--foreground);
+      font-family: var(--font-sans);
+      line-height: 1.4;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 22px 16px 36px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+    }
+
+    .card {
+      background: var(--card);
+      color: var(--card-foreground);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: #F7F3E9;
+      border: 2px solid #1C1B18;
+      box-shadow: 0 2.5px 0 #1C1B18;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted-foreground);
+    }
+
+    .title {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .theme-tabs {
+      display: inline-flex;
+      gap: 3px;
+      background: var(--secondary);
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .theme-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted-foreground);
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .theme-tab.active {
+      background: var(--card);
+      color: var(--foreground);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+
+    .guide-link {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-decoration: none;
+      padding: 5px 9px;
+      border-radius: 999px;
+      border: 1.5px solid #1C1B18;
+      background: #FF5A36;
+      color: #FFFDF8;
+      box-shadow: 0 2px 0 #1C1B18;
+    }
+
+    /* 3x2 Phone Mockup Grid */
+    .mockup-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .mockup-col {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .phone-bezel {
+      border-radius: 22px;
+      padding: 7px;
+      border: 1.5px solid var(--border);
+      background: var(--secondary);
+    }
+
+    .phone {
+      height: 360px;
+      border-radius: 16px;
+      background: var(--nk-bg);
+      color: var(--nk-ink);
+      border: 1.5px solid var(--nk-border);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      font-size: 10px;
+    }
+
+    .ph-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 9px 6px;
+      font-weight: 800;
+    }
+
+    .ph-logo {
+      font-size: 12px;
+      letter-spacing: -0.04em;
+    }
+
+    .ph-pill {
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--nk-surface);
+      color: var(--nk-ink);
+      border: 1.5px solid var(--nk-border);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .ph-card {
+      margin: 0 8px;
+      background: var(--nk-surface);
+      border: 1.5px solid var(--nk-border);
+      box-shadow: 0 2.5px 0 var(--nk-shadow);
+      border-radius: 11px;
+      padding: 7px;
+    }
+
+    .ph-dock {
+      margin: auto 8px 8px;
+      background: var(--nk-surface);
+      border: 1.5px solid var(--nk-border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    .shutter-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--nk-primary);
+      border: 2px solid var(--nk-border);
+      box-shadow: 0 2px 0 var(--nk-shadow);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .shutter-core {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--nk-primary-ink);
+    }
+
+    .cap-meta {
+      padding: 0 3px;
+    }
+
+    .cap-title {
+      font-size: 11.5px;
+      font-weight: 750;
+      color: var(--foreground);
+    }
+
+    .cap-desc {
+      font-size: 10.5px;
+      color: var(--muted-foreground);
+      line-height: 1.32;
+      margin-top: 1px;
+    }
+
+    /* Specific screen helpers */
+    .radar-map {
+      margin: 0 8px;
+      height: 156px;
+      border-radius: 11px;
+      border: 1.5px solid var(--nk-border);
+      background: var(--nk-muted-bg);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .toast-banner {
+      margin: 7px 8px 0;
+      background: var(--nk-plum);
+      color: #FFFDF8;
+      border: 1.5px solid var(--nk-border);
+      box-shadow: 0 2px 0 var(--nk-shadow);
+      border-radius: 9px;
+      padding: 5px 7px;
+      font-size: 9px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .flare-row {
+      margin: 6px 8px 0;
+      display: flex;
+      gap: 4px;
+      overflow: hidden;
+    }
+
+    .flare-tag {
+      font-family: var(--font-mono);
+      font-size: 8px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--nk-surface);
+      border: 1px solid var(--nk-border);
+      white-space: nowrap;
+    }
+
+    .mini-switch {
+      margin: 0 8px 6px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--nk-muted-bg);
+      padding: 2px;
+      border-radius: 999px;
+      border: 1.5px solid var(--nk-border);
+    }
+
+    .mini-switch button {
+      border: none;
+      background: transparent;
+      color: var(--nk-muted-ink);
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 3px 4px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .mini-switch button.on {
+      background: var(--nk-surface);
+      color: var(--nk-ink);
+      border: 1px solid var(--nk-border);
+    }
+
+    .stamp-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      margin: 0 8px;
+    }
+
+    .stamp-cell {
+      border-radius: 9px;
+      padding: 6px 3px;
+      border: 1.5px solid var(--nk-border);
+      background: var(--nk-surface);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      text-align: center;
+    }
+
+    .stamp-cell.locked {
+      background: var(--nk-muted-bg);
+      border-style: dashed;
+      opacity: 0.72;
+    }
+
+    .stamp-lbl {
+      font-family: var(--font-mono);
+      font-size: 7.5px;
+      font-weight: 700;
+    }
+
+    .board-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 6px;
+      border-radius: 7px;
+      font-size: 9.5px;
+      font-weight: 700;
+    }
+
+    .board-row.me {
+      background: var(--nk-amber);
+      color: #1C1B18;
+      border: 1.5px solid var(--nk-border);
+    }
+
+    .flow-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .flow-node {
+      background: var(--secondary);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    .flow-num {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      color: #FF5A36;
+    }
+
+    .flow-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .flow-sub {
+      font-size: 9.5px;
+      color: var(--muted-foreground);
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+
+    @media (max-width: 640px) {
+      .mockup-grid {
+        grid-template-columns: 1fr;
+      }
+      .flow-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stack" id="mockups-root">
+    <!-- HEADER -->
+    <section class="card">
+      <div class="top-bar">
+        <div class="brand-left">
+          <div class="brand-badge" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M5 19V9a4 4 0 0 1 4-4h10" stroke="#1C1B18" stroke-width="2.4" stroke-linecap="round"/>
+              <circle cx="15" cy="15" r="4" fill="#FF5A36" stroke="#1C1B18" stroke-width="1.8"/>
+            </svg>
+          </div>
+          <div>
+            <div class="kicker">nook · End-to-End Phone-First Product Flows</div>
+            <div class="title">All 6 Core Feature Mockups</div>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <div class="theme-tabs" role="tablist" aria-label="Switch mockup theme">
+            <button class="theme-tab active" data-theme="journal" type="button">Field Journal</button>
+            <button class="theme-tab" data-theme="afterhours" type="button">After Hours</button>
+            <button class="theme-tab" data-theme="zine" type="button">Sunbaked Zine</button>
+          </div>
+          <a class="guide-link" href="./style-guide.html">STYLE GUIDE →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3x2 MOCKUP GRID -->
+    <section class="card">
+      <div class="mockup-grid">
+        <!-- 1. LIVE RADAR & FOG OF WAR -->
+        <div class="mockup-col">
+          <div class="phone-bezel">
+            <div class="phone">
+              <div class="ph-head">
+                <span class="ph-logo">nook</span>
+                <button class="ph-pill" id="ghost-toggle" type="button">
+                  <span id="ghost-dot" style="width:6px;height:6px;border-radius:99px;background:var(--nk-secondary);display:inline-block;"></span>
+                  <span id="ghost-txt">18 scouts · live</span>
+                </button>
+              </div>
+
+              <div class="radar-map">
+                <svg width="100%" height="100%" viewBox="0 0 200 156" preserveAspectRatio="xMidYMid slice">
+                  <rect width="200" height="156" fill="currentColor" fill-opacity="0.06"/>
+                  <!-- Mist / Fog blocks -->
+                  <rect x="0" y="0" width="200" height="156" fill="currentColor" fill-opacity="0.14"/>
+                  <path d="M0 44 L200 34 M0 104 L200 118 M54 0 L42 156 M142 0 L156 156" stroke="currentColor" stroke-opacity="0.18" stroke-width="4" fill="none"/>
+                  <!-- Cleared Fog corridor -->
+                  <circle cx="96" cy="80" r="52" fill="var(--nk-bg)" fill-opacity="0.92" stroke="var(--nk-secondary)" stroke-width="1.5" stroke-dasharray="3 3"/>
+                  <!-- Fresh Footprints -->
+                  <path d="M44 102 Q72 90 96 80 T146 52" stroke="var(--nk-secondary)" stroke-width="2" stroke-dasharray="3 3" fill="none"/>
+                  <!-- Fuzzed Explorer Blips -->
+                  <circle cx="64" cy="54" r="11" fill="var(--nk-plum)" fill-opacity="0.18"/>
+                  <circle cx="64" cy="54" r="4.5" fill="var(--nk-plum)" stroke="#FFFDF8" stroke-width="1.5"/>
+                  <circle cx="152" cy="112" r="11" fill="var(--nk-secondary)" fill-opacity="0.18"/>
+                  <circle cx="152" cy="112" r="4.5" fill="var(--nk-secondary)" stroke="#FFFDF8" stroke-width="1.5"/>
+                  <!-- Hidden Gem Ping -->
+                  <circle cx="146" cy="52" r="12" fill="var(--nk-primary)" fill-opacity="0.25"/>
+                  <circle cx="146" cy="52" r="5" fill="var(--nk-primary)" stroke="var(--nk-border)" stroke-width="1.5"/>
+                  <!-- Player -->
+                  <circle cx="96" cy="80" r="5" fill="var(--nk-ink)" stroke="var(--nk-surface)" stroke-width="2"/>
+                </svg>
+                <div style="position:absolute;bottom:6px;left:6px;background:var(--nk-surface);border:1.2px solid var(--nk-border);border-radius:99px;padding:1px 6px;font-family:var(--font-mono);font-size:8px;font-weight:700;">68% FOG CLEARED</div>
+              </div>
+
+              <div class="flare-row">
+                <span class="flare-tag">☕ Espresso hunt</span>
+                <span class="flare-tag">🎨 Mural run</span>
+              </div>
+
+              <div class="toast-banner">
+                <span>✦ Crossed paths w/ @sora!</span>
+                <span style="font-family:var(--font-mono);background:#FFFDF8;color:#1C1B18;padding:1px 5px;border-radius:99px;">+50 XP</span>
+              </div>
+
+              <div class="ph-dock">
+                <span style="color:var(--nk-primary);">Radar</span>
+                <span class="shutter-btn"><span class="shutter-core"></span></span>
+                <span>Trails</span>
+              </div>
+            </div>
+          </div>
+          <div class="cap-meta">
+            <div class="cap-title">01 · Live Radar &amp; Fog of War</div>
+            <div class="cap-desc">Fuzzed explorer blips, live flares, clearing fog, and Crossed Paths bonuses.</div>
+          </div>
+        </div>
+
+        <!-- 2. ARCADE CAMERA + POLAROID REVEAL -->
+        <div class="mockup-col">
+          <div class="phone-bezel">
+            <div class="phone">
+              <div class="ph-head">
+                <span class="ph-logo">camera</span>
+                <span class="ph-pill" style="background:var(--nk-amber);color:#1C1B18;">AI VIBE CHECK</span>
+              </div>
+
+              <div class="mini-switch">
+                <button type="button" class="cam-tab on" data-cam="polaroid">Polaroid</button>
+                <button type="button" class="cam-tab" data-cam="viewfinder">Viewfinder</button>
+              </div>
+
+              <div id="cam-polaroid" style="display:flex;flex-direction:column;flex:1;">
+                <div class="ph-card" style="flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+                  <div style="height:112px;border-radius:8px;border:1.5px solid var(--nk-border);background:linear-gradient(155deg,#25634D 0%,#3F8D6F 58%,#E5A93C 100%);position:relative;overflow:hidden;padding:6px;display:flex;flex-direction:column;justify-content:space-between;">
+                    <svg viewBox="0 0 150 85" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.28;">
+                      <path d="M16 85 V34 A30 30 0 0 1 76 34 V85" fill="#1C1B18"/>
+                      <circle cx="112" cy="24" r="11" fill="#FFFDF8"/>
+                    </svg>
+                    <div style="display:flex;justify-content:space-between;position:relative;">
+                      <span style="background:#FFFDF8;color:#1C1B18;border:1px solid #1C1B18;border-radius:99px;padding:1px 6px;font-family:var(--font-mono);font-size:8px;font-weight:800;">UNCHARTED 3x</span>
+                      <span style="background:var(--nk-primary);color:var(--nk-primary-ink);border:1px solid #1C1B18;border-radius:99px;padding:1px 6px;font-family:var(--font-mono);font-size:8px;font-weight:800;">+195 XP</span>
+                    </div>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;position:relative;">
+                      <span style="background:rgba(28,27,24,0.75);color:#FFFDF8;border-radius:99px;padding:1px 5px;font-size:7.5px;font-weight:700;">Zero Tourists +40</span>
+                      <span style="background:rgba(28,27,24,0.75);color:#FFFDF8;border-radius:99px;padding:1px 5px;font-size:7.5px;font-weight:700;">Street Cat +50</span>
+                    </div>
+                  </div>
+                  <div style="padding-top:6px;">
+                    <div style="font-size:11px;font-weight:800;">Mossy Lantern Espresso</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;font-family:var(--font-mono);font-size:8.5px;color:var(--nk-muted-ink);">
+                      <span>Stamped · Kyoto</span>
+                      <span style="color:var(--nk-secondary);font-weight:700;">↑ 24 detours</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="cam-viewfinder" style="display:none;flex-direction:column;flex:1;">
+                <div class="ph-card" style="flex:1;background:#1C1B18;color:#FFFDF8;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;">
+                  <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:8px;">
+                    <span style="color:#36E5A3;">● LIVE SCENE OK</span>
+                    <span>GHOST FRAME ON</span>
+                  </div>
+                  <div style="border:1.5px dashed rgba(255,253,248,0.45);border-radius:8px;height:126px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9.5px;color:rgba(255,253,248,0.8);padding:8px;">
+                    Align archway &amp; tiles<br/>No crowd detected · 3x Ready
+                  </div>
+                  <div style="font-family:var(--font-mono);font-size:8px;color:#F2B705;text-align:center;">TAP SHUTTER TO DEVELOP</div>
+                </div>
+              </div>
+
+              <div class="ph-dock">
+                <span>Ghost</span>
+                <button class="shutter-btn" id="cam-snap" type="button" title="Toggle camera/polaroid"><span class="shutter-core"></span></button>
+                <span>Flash</span>
+              </div>
+            </div>
+          </div>
+          <div class="cap-meta">
+            <div class="cap-title">02 · Arcade Camera &amp; Polaroid</div>
+            <div class="cap-desc">Instant 1.5s develop reveal with AI vibe multipliers and crowd detection.</div>
+          </div>
+        </div>
+
+        <!-- 3. HOT & COLD PROXIMITY COMPASS -->
+        <div class="mockup-col">
+          <div class="phone-bezel">
+            <div class="phone">
+              <div class="ph-head">
+                <span class="ph-logo">seeker</span>
+                <span class="ph-pill" style="background:var(--nk-primary);color:var(--nk-primary-ink);">WARMING UP</span>
+              </div>
+
+              <div class="ph-card" style="display:flex;flex-direction:column;align-items:center;padding:10px 8px;">
+                <svg width="128" height="128" viewBox="0 0 128 128">
+                  <circle cx="64" cy="64" r="56" stroke="var(--nk-border)" stroke-opacity="0.18" stroke-width="2" fill="none"/>
+                  <circle cx="64" cy="64" r="40" stroke="var(--nk-secondary)" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 4" fill="none"/>
+                  <circle cx="64" cy="64" r="24" fill="var(--nk-primary)" fill-opacity="0.18" stroke="var(--nk-primary)" stroke-width="2"/>
+                  <!-- Directional needle pointing NE -->
+                  <g transform="translate(64,64) rotate(36)">
+                    <polygon points="0,-46 9,-12 0,-18 -9,-12" fill="var(--nk-primary)" stroke="var(--nk-border)" stroke-width="1.5"/>
+                  </g>
+                  <text x="64" y="68" text-anchor="middle" fill="var(--nk-ink)" font-family="monospace" font-size="16" font-weight="800">24m</text>
+                </svg>
+
+                <div style="width:100%;margin-top:4px;">
+                  <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:8px;font-weight:700;margin-bottom:3px;">
+                    <span>HAPTIC PULSE · FAST</span>
+                    <span style="color:var(--nk-secondary);">86%</span>
+                  </div>
+                  <div style="height:7px;border-radius:99px;background:var(--nk-muted-bg);border:1px solid var(--nk-border);overflow:hidden;">
+                    <div style="width:86%;height:100%;background:linear-gradient(90deg,var(--nk-secondary),var(--nk-primary));"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ph-card" style="margin-top:7px;display:flex;align-items:center;gap:8px;">
+                <div style="width:38px;height:38px;border-radius:7px;border:1.5px solid var(--nk-border);background:linear-gradient(135deg,#2653EB,#F2B705);flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#FFF;font-size:8px;font-weight:800;">CLUE</div>
+                <div>
+                  <div style="font-size:9.5px;font-weight:800;">Ceramic Cat Tile</div>
+                  <div style="font-size:8.5px;color:var(--nk-muted-ink);">Left of the wooden bicycle rack</div>
+                </div>
+              </div>
+
+              <div class="ph-dock">
+                <span>Map</span>
+                <span class="shutter-btn"><span class="shutter-core"></span></span>
+                <span>Hint</span>
+              </div>
+            </div>
+          </div>
+          <div class="cap-meta">
+            <div class="cap-title">03 · Hot &amp; Cold Compass</div>
+            <div class="cap-desc">No turn-by-turn lines—follow pulsing rings, distance, and haptic heartbeat.</div>
+          </div>
+        </div>
+
+        <!-- 4. MYSTERY BREADCRUMB TRAILS & ROYALTIES -->
+        <div class="mockup-col">
+          <div class="phone-bezel">
+            <div class="phone">
+              <div class="ph-head">
+                <span class="ph-logo">trails</span>
+                <span class="ph-pill">STOP 2 / 4</span>
+              </div>
+
+              <div class="ph-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-size:10.5px;font-weight:800;">Back-Alley Doors</span>
+                  <span style="font-family:var(--font-mono);font-size:8px;color:var(--nk-secondary);font-weight:700;">by @mika</span>
+                </div>
+                <!-- Stepper -->
+                <div style="display:flex;align-items:center;justify-content:space-between;margin:7px 0;">
+                  <span style="padding:2px 6px;border-radius:99px;background:var(--nk-secondary);color:#FFFDF8;font-family:var(--font-mono);font-size:8px;font-weight:700;">1 ✓</span>
+                  <span style="flex:1;height:2px;background:var(--nk-border);margin:0 3px;"></span>
+                  <span style="padding:2px 6px;border-radius:99px;background:var(--nk-primary);color:var(--nk-primary-ink);border:1px solid var(--nk-border);font-family:var(--font-mono);font-size:8px;font-weight:800;">2 ●</span>
+                  <span style="flex:1;height:2px;border-top:2px dashed var(--nk-muted-ink);margin:0 3px;"></span>
+                  <span style="padding:2px 6px;border-radius:99px;background:var(--nk-muted-bg);font-family:var(--font-mono);font-size:8px;">3 🔒</span>
+                  <span style="flex:1;height:2px;border-top:2px dashed var(--nk-muted-ink);margin:0 3px;"></span>
+                  <span style="padding:2px 6px;border-radius:99px;background:var(--nk-muted-bg);font-family:var(--font-mono);font-size:8px;">4 🔒</span>
+                </div>
+                <div style="height:64px;border-radius:8px;border:1.5px solid var(--nk-border);background:linear-gradient(120deg,#2653EB 0%,#5C84FF 60%,#FFBD1B 100%);display:flex;align-items:center;justify-content:center;text-align:center;color:#FFF;font-size:9px;font-weight:700;padding:6px;">
+                  [Cropped Clue · 65m away]<br/>Snap the blue tiled arch to unlock #3
+                </div>
+              </div>
+
+              <div class="ph-card" style="margin-top:7px;background:var(--nk-amber);color:#1C1B18;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-family:var(--font-mono);font-size:8px;font-weight:800;">TRAIL ROYALTIES</span>
+                  <span style="font-family:var(--font-mono);font-size:9px;font-weight:800;">+210 XP</span>
+                </div>
+                <div style="font-size:9.5px;font-weight:700;margin-top:2px;">"Midnight Ramen" · 42 scouts followed</div>
+                <div style="margin-top:5px;background:#FFFDF8;border:1.2px solid #1C1B18;border-radius:99px;padding:2px 8px;font-size:8.5px;font-weight:800;display:inline-block;">+ Drop New Trail</div>
+              </div>
+
+              <div class="ph-dock">
+                <span>Radar</span>
+                <span class="shutter-btn"><span class="shutter-core"></span></span>
+                <span style="color:var(--nk-primary);">Trails</span>
+              </div>
+            </div>
+          </div>
+          <div class="cap-meta">
+            <div class="cap-title">04 · Mystery Trails &amp; Royalties</div>
+            <div class="cap-desc">Progressive cropped-photo clue unlocks plus passive points when others walk yours.</div>
+          </div>
+        </div>
+
+        <!-- 5. CITY PASSPORT & STAMP BOOK -->
+        <div class="mockup-col">
+          <div class="phone-bezel">
+            <div class="phone">
+              <div class="ph-head">
+                <span class="ph-logo">passport</span>
+                <span class="ph-pill" style="background:var(--nk-secondary);color:#FFFDF8;">KYOTO · 9/12</span>
+              </div>
+
+              <div style="margin:0 8px 7px;">
+                <div style="height:6px;border-radius:99px;background:var(--nk-muted-bg);border:1px solid var(--nk-border);overflow:hidden;">
+                  <div style="width:75%;height:100%;background:var(--nk-secondary);"></div>
+                </div>
+              </div>
+
+              <div class="stamp-grid">
+                <div class="stamp-cell">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11a7 7 0 0 1 14 0v9" fill="var(--nk-primary)" fill-opacity="0.22"/><path d="M9 20v-7a3 3 0 0 1 6 0v7"/></svg>
+                  <span class="stamp-lbl">ALLEY</span>
+                </div>
+                <div class="stamp-cell">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h11v5a5 5 0 0 1-11 0v-5z" fill="var(--nk-amber)" fill-opacity="0.35"/><path d="M16 11h2a2 2 0 0 1 0 4h-2"/></svg>
+                  <span class="stamp-lbl">ESPRESSO</span>
+                </div>
+                <div class="stamp-cell">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="9" width="8" height="11" rx="2" fill="var(--nk-plum)" fill-opacity="0.25"/><path d="M10 9V6h4v3"/></svg>
+                  <span class="stamp-lbl">MURAL</span>
+                </div>
+                <div class="stamp-cell">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19c0-7 5-13 13-13 0 8-6 13-13 13z" fill="var(--nk-secondary)" fill-opacity="0.3"/></svg>
+                  <span class="stamp-lbl">GARDEN</span>
+                </div>
+                <div class="stamp-cell">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18v-7L8 6l3 2h2l3-2 2 5v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="var(--nk-primary)" fill-opacity="0.25"/></svg>
+                  <span class="stamp-lbl">CAT +50</span>
+                </div>
+                <div class="stamp-cell">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16a8 8 0 0 1-16 0z" fill="var(--nk-amber)" fill-opacity="0.32"/><path d="M8 20h8"/></svg>
+                  <span class="stamp-lbl">NOODLES</span>
+                </div>
+                <div class="stamp-cell">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16a5 5 0 0 1 10 0" fill="var(--nk-amber)" fill-opacity="0.4"/><path d="M3 16h18"/></svg>
+                  <span class="stamp-lbl">GOLDEN</span>
+                </div>
+                <div class="stamp-cell locked">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16v-7l-4-3-4 3-4-3-4 3v7z"/></svg>
+                  <span class="stamp-lbl">ROOF ???</span>
+                </div>
+                <div class="stamp-cell" style="border-style:dashed;">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M4 4l16 16" stroke="var(--nk-primary)"/></svg>
+                  <span class="stamp-lbl">TRAP +5</span>
+                </div>
+              </div>
+
+              <div class="ph-dock">
+                <span style="color:var(--nk-primary);">Book</span>
+                <span class="shutter-btn"><span class="shutter-core"></span></span>
+                <span>Badges</span>
+              </div>
+            </div>
+          </div>
+          <div class="cap-meta">
+            <div class="cap-title">05 · City Passport &amp; Stamps</div>
+            <div class="cap-desc">Collectible sticker book per city—including the cheeky Tourist Trap stamp.</div>
+          </div>
+        </div>
+
+        <!-- 6. TRIP-FRIENDLY LEADERBOARDS & BLITZ -->
+        <div class="mockup-col">
+          <div class="phone-bezel">
+            <div class="phone">
+              <div class="ph-head">
+                <span class="ph-logo">board</span>
+                <span class="ph-pill">RESETS MON</span>
+              </div>
+
+              <div style="margin:0 8px 6px;background:var(--nk-primary);color:var(--nk-primary-ink);border:1.5px solid var(--nk-border);border-radius:9px;padding:5px 7px;font-family:var(--font-mono);font-size:8px;font-weight:800;display:flex;justify-content:space-between;">
+                <span>⚡ ALLEY BLITZ 2x</span>
+                <span>14:22 LEFT</span>
+              </div>
+
+              <div class="mini-switch">
+                <button type="button" class="lb-tab on" data-lb="weekly">Weekly</button>
+                <button type="button" class="lb-tab" data-lb="trail">Trails</button>
+              </div>
+
+              <div class="ph-card" id="lb-weekly" style="flex:1;display:flex;flex-direction:column;gap:4px;">
+                <div class="board-row"><span>1. @mika_roam</span><span style="font-family:var(--font-mono);">1,420 XP</span></div>
+                <div class="board-row me"><span>2. YOU (4-day trip)</span><span style="font-family:var(--font-mono);">1,290 XP</span></div>
+                <div class="board-row"><span>3. @teo_film</span><span style="font-family:var(--font-mono);">1,110 XP</span></div>
+                <div class="board-row"><span>4. @hana_walk</span><span style="font-family:var(--font-mono);">980 XP</span></div>
+                <div style="margin-top:auto;font-family:var(--font-mono);font-size:8px;color:var(--nk-muted-ink);border-top:1px dashed var(--nk-border);padding-top:4px;">
+                  Deepest Cut Avg: 2.6x Off-Path
+                </div>
+              </div>
+
+              <div class="ph-card" id="lb-trail" style="flex:1;display:none;flex-direction:column;gap:4px;">
+                <div class="board-row"><span>1. @aya_local</span><span style="font-family:var(--font-mono);">48 detours</span></div>
+                <div class="board-row me"><span>2. YOU</span><span style="font-family:var(--font-mono);">31 detours</span></div>
+                <div class="board-row"><span>3. @kenji_bside</span><span style="font-family:var(--font-mono);">27 detours</span></div>
+                <div class="board-row"><span>4. @claire_cam</span><span style="font-family:var(--font-mono);">19 detours</span></div>
+                <div style="margin-top:auto;font-family:var(--font-mono);font-size:8px;color:var(--nk-muted-ink);border-top:1px dashed var(--nk-border);padding-top:4px;">
+                  Ranked by "Worth the detour" votes
+                </div>
+              </div>
+
+              <div class="ph-dock">
+                <span>Radar</span>
+                <span class="shutter-btn"><span class="shutter-core"></span></span>
+                <span style="color:var(--nk-primary);">Ranks</span>
+              </div>
+            </div>
+          </div>
+          <div class="cap-meta">
+            <div class="cap-title">06 · Weekly Board &amp; Live Blitz</div>
+            <div class="cap-desc">Monday resets let weekend tourists win alongside Trailblazer &amp; Deepest Cut boards.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAMEPLAY LOOP SUMMARY -->
+    <section class="card">
+      <div class="kicker" style="margin-bottom:8px;">Core Real-Time Gameplay Loop</div>
+      <div class="flow-strip">
+        <div class="flow-node">
+          <div class="flow-num">STEP 01</div>
+          <div class="flow-lbl">Clear Fog</div>
+          <div class="flow-sub">Walk off main avenues to reveal hidden pings.</div>
+        </div>
+        <div class="flow-node">
+          <div class="flow-num">STEP 02</div>
+          <div class="flow-lbl">See Scouts</div>
+          <div class="flow-sub">Spot fuzzed live players &amp; status flares.</div>
+        </div>
+        <div class="flow-node">
+          <div class="flow-num">STEP 03</div>
+          <div class="flow-lbl">Hunt Clues</div>
+          <div class="flow-sub">Hot/cold compass + cropped photo clues.</div>
+        </div>
+        <div class="flow-node">
+          <div class="flow-num">STEP 04</div>
+          <div class="flow-lbl">Snap &amp; Tag</div>
+          <div class="flow-sub">AI verifies &amp; awards rarity multipliers.</div>
+        </div>
+        <div class="flow-node">
+          <div class="flow-num">STEP 05</div>
+          <div class="flow-lbl">Earn Royalties</div>
+          <div class="flow-sub">Drop trails &amp; earn passive detour XP.</div>
+        </div>
+        <div class="flow-node">
+          <div class="flow-num">STEP 06</div>
+          <div class="flow-lbl">Win the Week</div>
+          <div class="flow-sub">Climb Weekly, Trailblazer &amp; Cut boards.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const themes = {
+        journal: {
+          '--nk-bg': '#F7F3E9',
+          '--nk-surface': '#FFFDF8',
+          '--nk-muted-bg': '#E8E1CF',
+          '--nk-ink': '#1C1B18',
+          '--nk-muted-ink': '#57534A',
+          '--nk-primary': '#FF5A36',
+          '--nk-primary-ink': '#FFFDF8',
+          '--nk-secondary': '#2D7A5E',
+          '--nk-amber': '#F2B705',
+          '--nk-plum': '#6B4EFF',
+          '--nk-border': '#1C1B18',
+          '--nk-shadow': '#1C1B18'
+        },
+        afterhours: {
+          '--nk-bg': '#0E1116',
+          '--nk-surface': '#171C24',
+          '--nk-muted-bg': '#1E2632',
+          '--nk-ink': '#F4F1EA',
+          '--nk-muted-ink': '#9BA6B8',
+          '--nk-primary': '#FF6B3D',
+          '--nk-primary-ink': '#0E1116',
+          '--nk-secondary': '#36E5A3',
+          '--nk-amber': '#FFC847',
+          '--nk-plum': '#8E75FF',
+          '--nk-border': '#2E3748',
+          '--nk-shadow': '#080A0D'
+        },
+        zine: {
+          '--nk-bg': '#F2ECE1',
+          '--nk-surface': '#FFFFFF',
+          '--nk-muted-bg': '#E6DFD1',
+          '--nk-ink': '#121629',
+          '--nk-muted-ink': '#4B5168',
+          '--nk-primary': '#2653EB',
+          '--nk-primary-ink': '#FFFFFF',
+          '--nk-secondary': '#E83E3A',
+          '--nk-amber': '#FFBD1B',
+          '--nk-plum': '#E83E3A',
+          '--nk-border': '#121629',
+          '--nk-shadow': '#2653EB'
+        }
+      };
+
+      const root = document.documentElement;
+      const themeTabs = document.querySelectorAll('.theme-tab');
+      themeTabs.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = themes[btn.dataset.theme] || themes.journal;
+          Object.entries(t).forEach(([k, v]) => root.style.setProperty(k, v));
+          themeTabs.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      // Ghost mode toggle in Phone 1
+      let ghost = false;
+      const ghostBtn = document.getElementById('ghost-toggle');
+      const ghostTxt = document.getElementById('ghost-txt');
+      const ghostDot = document.getElementById('ghost-dot');
+      ghostBtn.addEventListener('click', () => {
+        ghost = !ghost;
+        ghostTxt.textContent = ghost ? 'ghost mode on' : '18 scouts · live';
+        ghostDot.style.background = ghost ? 'var(--nk-muted-ink)' : 'var(--nk-secondary)';
+      });
+
+      // Camera / Polaroid toggle in Phone 2
+      const camTabs = document.querySelectorAll('.cam-tab');
+      const camPol = document.getElementById('cam-polaroid');
+      const camVf = document.getElementById('cam-viewfinder');
+      function setCam(mode) {
+        camPol.style.display = mode === 'polaroid' ? 'flex' : 'none';
+        camVf.style.display = mode === 'viewfinder' ? 'flex' : 'none';
+        camTabs.forEach((b) => b.classList.toggle('on', b.dataset.cam === mode));
+      }
+      camTabs.forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam)));
+      document.getElementById('cam-snap').addEventListener('click', () => {
+        setCam(camPol.style.display === 'none' ? 'polaroid' : 'viewfinder');
+      });
+
+      // Leaderboard tab toggle in Phone 6
+      const lbTabs = document.querySelectorAll('.lb-tab');
+      const lbWeekly = document.getElementById('lb-weekly');
+      const lbTrail = document.getElementById('lb-trail');
+      lbTabs.forEach((b) => {
+        b.addEventListener('click', () => {
+          const isWeekly = b.dataset.lb === 'weekly';
+          lbWeekly.style.display = isWeekly ? 'flex' : 'none';
+          lbTrail.style.display = isWeekly ? 'none' : 'flex';
+          lbTabs.forEach((t) => t.classList.toggle('on', t === b));
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

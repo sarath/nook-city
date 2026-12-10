@@ -1,0 +1,6 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" color="#1C1B18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <style>.accent-fill{fill:#FF5A36;fill-opacity:0.24}.accent-solid{fill:#FF5A36}.accent-stroke{stroke:#FF5A36}</style>
+  <rect class="accent-fill" x="4" y="7" width="16" height="12" rx="2"/>
+  <circle cx="12" cy="13" r="3"/>
+  <path class="accent-stroke" d="M4 4l16 16"/>
+</svg>

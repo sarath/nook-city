@@ -1,0 +1,6 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" color="#1C1B18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <style>.accent-fill{fill:#FF5A36;fill-opacity:0.24}.accent-solid{fill:#FF5A36}.accent-stroke{stroke:#FF5A36}</style>
+  <ellipse class="accent-fill" cx="8.5" cy="14" rx="2.5" ry="4" transform="rotate(-15 8.5 14)"/>
+  <ellipse class="accent-fill" cx="15.5" cy="10" rx="2.5" ry="4" transform="rotate(15 15.5 10)"/>
+  <path class="accent-stroke" d="M12 5v2M12 17v2"/>
+</svg>
