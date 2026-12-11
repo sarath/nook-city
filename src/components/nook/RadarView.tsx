@@ -194,6 +194,25 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
     return map;
   }, [clearedFogSet, game.city, game.gems]);
 
+  // District watermarks sit at the centroid of that district's gems so labels
+  // land in the right place (and never stack when a city has >5 districts).
+  const districtAnchors = useMemo(() => {
+    return cityConfig.districts.map((district, idx) => {
+      const inDistrict = game.gems.filter((g) => g.district === district);
+      if (inDistrict.length === 0) {
+        return DISTRICT_ANCHORS[idx % DISTRICT_ANCHORS.length] ?? { x: 180, y: 170 };
+      }
+      const lat = inDistrict.reduce((sum, g) => sum + g.lat, 0) / inDistrict.length;
+      const lng = inDistrict.reduce((sum, g) => sum + g.lng, 0) / inDistrict.length;
+      const pt = coordsToMapXY({ lat, lng }, cityConfig, MAP_WIDTH, MAP_HEIGHT);
+      const halfLabel = (district.length * 7.4) / 2 + 4;
+      return {
+        x: Math.max(halfLabel, Math.min(MAP_WIDTH - halfLabel, pt.x)),
+        y: Math.max(16, Math.min(MAP_HEIGHT - 8, pt.y - 14)),
+      };
+    });
+  }, [cityConfig, game.gems]);
+
   const nearbyGems = useMemo(() => {
     return game.gems
       .map((gem) => ({
@@ -430,10 +449,7 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
             {/* District watermarks */}
             <g pointerEvents="none">
               {cityConfig.districts.map((district, idx) => {
-                const anchor = DISTRICT_ANCHORS[idx % DISTRICT_ANCHORS.length] ?? {
-                  x: 180,
-                  y: 170,
-                };
+                const anchor = districtAnchors[idx] ?? { x: 180, y: 170 };
                 return (
                   <text
                     key={district}

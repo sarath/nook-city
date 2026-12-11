@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CameraView } from './components/nook/CameraView';
 import { LeaderboardView } from './components/nook/LeaderboardView';
 import { NookShell } from './components/nook/NookShell';
@@ -8,6 +9,17 @@ import { useNookGame } from './hooks/useNookGame';
 
 export function App() {
   const game = useNookGame();
+
+  // Each tab is a fresh screen: start it at the top instead of inheriting the
+  // previous tab's scroll offset (e.g. Camera opening mid-form after Radar).
+  useEffect(() => {
+    if (/jsdom/i.test(navigator.userAgent)) return; // jsdom: scrollTo not implemented
+    try {
+      window.scrollTo({ top: 0 });
+    } catch {
+      /* ignore */
+    }
+  }, [game.activeTab]);
 
   return (
     <NookShell game={game}>

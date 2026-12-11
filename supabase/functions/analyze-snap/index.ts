@@ -16,6 +16,7 @@
 // City Blitz from the database instead of trusting the client.
 import {
   scoreSnap,
+  scoringDistanceMeters,
   summarizeNearby,
   type CaptureSourceKind,
   type NearbySummary,
@@ -90,6 +91,29 @@ async function restGet<T>(path: string): Promise<T | null> {
   }
 }
 
+// Tourist-trap zones (mirror of touristTrapZones in src/lib/cities.ts). Checked here
+// too so a client cannot dodge the flat +5 by sending nearTouristTrap=false.
+const TOURIST_TRAP_ZONES: Record<string, { lat: number; lng: number; radiusMeters: number }[]> = {
+  'New York': [
+    { lat: 40.758, lng: -73.9855, radiusMeters: 130 },
+    { lat: 40.7587, lng: -73.9787, radiusMeters: 90 },
+    { lat: 40.7484, lng: -73.9857, radiusMeters: 90 },
+  ],
+  Lisbon: [
+    { lat: 38.7098, lng: -9.1369, radiusMeters: 165 },
+    { lat: 38.7082, lng: -9.1365, radiusMeters: 160 },
+  ],
+  Kyoto: [{ lat: 34.9978, lng: 135.7745, radiusMeters: 185 }],
+  'San Francisco': [{ lat: 37.8075, lng: -122.4102, radiusMeters: 185 }],
+};
+
+function inTouristTrapZone(city: string, lat?: number, lng?: number): boolean {
+  if (lat === undefined || lng === undefined) return false;
+  return (TOURIST_TRAP_ZONES[city] ?? []).some(
+    (z) => scoringDistanceMeters({ lat, lng }, z) <= z.radiusMeters,
+  );
+}
+
 interface BlitzRow {
   bonus_multiplier: number;
   target_category: string | null;
@@ -156,7 +180,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (t) target = { rarity_tier: t.rarity_tier, status: t.status, snap_count: t.snap_count };
       }
     }
-    if (Array.isArray(blitzes) && blitzes.length > 0) {
+    // A successful (even empty) read is authoritative: no live blitz means 1x.
+    if (Array.isArray(blitzes)) {
       const now = Date.now();
       const live = blitzes.find(
         (b) =>
@@ -185,7 +210,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       payload.source === 'live' || payload.source === 'upload' || payload.source === 'scene'
         ? payload.source
         : undefined,
-    nearTouristTrap: Boolean(payload.nearTouristTrap),
+    nearTouristTrap: Boolean(payload.nearTouristTrap) || inTouristTrapZone(city, lat, lng),
     nearby,
     target,
     blitzMultiplier,
