@@ -12,7 +12,13 @@ import {
   validateTrailDraft,
 } from '../lib/trails';
 import { isHandleTaken, normalizeHandle, validateHandle } from '../lib/passport';
-import { applyFoundOutPenalty, applySnapToGem, type GemVoteResult } from '../lib/gems';
+import {
+  applyFoundOutPenalty,
+  applySnapToGem,
+  isMissingBackendObject,
+  parseVoteRpcResult,
+  type GemVoteResult,
+} from '../lib/gems';
 import { useGemEconomy } from './useGemEconomy';
 import type { SnapMode as GemSnapMode } from '../types/nook';
 import {
@@ -288,6 +294,12 @@ export function useNookGame(): UseNookGameResult {
     setSelectedGemId(null);
     setActiveTab('camera');
   }, []);
+  // Plain target changes (e.g. a trail stop) open in Angle Match; only
+  // launchSnapForGem picks Remix.
+  const setSnapTarget = useCallback((gem: Gem | null) => {
+    setSnapTargetMode('angle_match');
+    setSnapTargetGem(gem);
+  }, []);
 
   const [connectionStatus, setConnectionStatus] = useState<RealtimeConnectionState>(
     isSupabaseConfigured && supabase ? 'connecting' : 'unconfigured',
@@ -305,6 +317,8 @@ export function useNookGame(): UseNookGameResult {
   });
 
   const presenceChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  // Resolves once the previous presence channel has fully left (see presence effect).
+  const presenceTeardownRef = useRef<Promise<unknown>>(Promise.resolve());
   const lastCrossedScoutRef = useRef<Record<string, number>>({});
   // Per-session privacy jitter for presence fuzzing (stable for this page load).
   const sessionSaltRef = useRef<string>(createSessionSalt());
@@ -499,8 +513,12 @@ export function useNookGame(): UseNookGameResult {
     let active = true;
     setConnectionStatus('connecting');
 
+    // Unique topic per effect run: realtime-js returns an existing channel with the
+    // same topic, and removeChannel() is async, so re-running this effect (scout id
+    // local -> synced, StrictMode) with a fixed name would reuse the still-leaving
+    // channel, whose subscribe() is then a silent no-op (no live updates at all).
     const dbChannel = client
-      .channel('nook-realtime-db')
+      .channel(`nook-realtime-db:${scout.id}:${Math.random().toString(36).slice(2, 10)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'gems' },
@@ -730,105 +748,122 @@ export function useNookGame(): UseNookGameResult {
     const client = supabase;
     const myId = scout.id;
     const channelName = `nook:city:${city.toLowerCase().replace(/\s+/g, '-')}`;
-    const presenceChannel = client.channel(channelName, {
-      config: { presence: { key: myId } },
-    });
+    // The topic must be shared by every client in the city, so it can't be made
+    // unique. realtime-js hands back an existing channel with the same topic and
+    // removeChannel() is async, so wait for the previous run's channel to finish
+    // leaving before joining again (scout id local -> synced, StrictMode remounts).
+    let disposed = false;
+    let presenceChannel: ReturnType<typeof client.channel> | null = null;
 
-    presenceChannelRef.current = presenceChannel;
-    let previous = new Map<string, PresenceExplorer>();
+    const start = () => {
+      if (disposed) return;
+      const ch = client.channel(channelName, {
+        config: { presence: { key: myId } },
+      });
+      presenceChannel = ch;
 
-    const syncState = () => {
-      const raw = presenceChannel.presenceState<PresenceExplorer>();
-      const list: PresenceExplorer[] = [];
-      for (const entries of Object.values(raw)) {
-        // Same scout in several tabs: newest entry wins.
-        const entry = [...entries].sort(
-          (a, b) => Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? ''),
-        )[0];
-        if (entry && entry.scoutId && entry.scoutId !== myId && !entry.ghostMode) {
-          list.push(entry);
-        }
-      }
-      if (!isMountedRef.current) return;
-      const now = Date.now();
-      const currentIds = new Set(list.map((e) => e.scoutId));
-      const departed = [...previous.values()].filter((e) => !currentIds.has(e.scoutId));
-      previous = new Map(list.map((e) => [e.scoutId, e]));
-      setLivePresence(list);
-      // Fresh Footprints outlive the session: keep a departed explorer's trail
-      // visible until it fades (~30 min).
-      setDepartedTrails((prev) => {
-        const next: Record<string, FootprintTrail> = { ...prev };
-        for (const id of currentIds) delete next[id];
-        for (const e of departed) {
-          const stamp = Date.parse(e.updatedAt) || now;
-          const footprints = pruneFootprints(
-            [
-              ...(e.trailBreadcrumbs ?? []).map((p) => ({ lat: p.lat, lng: p.lng, t: p.t ?? stamp })),
-              { lat: e.lat, lng: e.lng, t: stamp },
-            ],
-            now,
-          );
-          if (footprints.length >= 2) {
-            next[e.scoutId] = {
-              scoutId: e.scoutId,
-              handle: e.handle,
-              accentColor: e.accentColor,
-              live: false,
-              footprints,
-            };
+      presenceChannelRef.current = ch;
+      let previous = new Map<string, PresenceExplorer>();
+
+      const syncState = () => {
+        const raw = ch.presenceState<PresenceExplorer>();
+        const list: PresenceExplorer[] = [];
+        for (const entries of Object.values(raw)) {
+          // Same scout in several tabs: newest entry wins.
+          const entry = [...entries].sort(
+            (a, b) => Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? ''),
+          )[0];
+          if (entry && entry.scoutId && entry.scoutId !== myId && !entry.ghostMode) {
+            list.push(entry);
           }
         }
-        return next;
-      });
-    };
-
-    presenceChannel
-      .on('presence', { event: 'sync' }, syncState)
-      .on('presence', { event: 'join' }, syncState)
-      .on('presence', { event: 'leave' }, syncState)
-      .on('broadcast', { event: 'emoji-wave' }, ({ payload }) => {
-        if (!isMountedRef.current) return;
-        const signal = payload as WaveSignal | undefined;
-        if (signal && signal.toScoutId === myId && signal.fromScoutId !== myId) {
-          setIncomingWave(signal);
-        }
-      })
-      .on('broadcast', { event: 'ghost' }, ({ payload }) => {
-        // A scout went ghost: drop their lingering footprints immediately.
-        const ghostId = (payload as { scoutId?: string } | undefined)?.scoutId;
-        if (!ghostId || !isMountedRef.current) return;
-        previous.delete(ghostId);
+        if (disposed || !isMountedRef.current) return;
+        const now = Date.now();
+        const currentIds = new Set(list.map((e) => e.scoutId));
+        const departed = [...previous.values()].filter((e) => !currentIds.has(e.scoutId));
+        previous = new Map(list.map((e) => [e.scoutId, e]));
+        setLivePresence(list);
+        // Fresh Footprints outlive the session: keep a departed explorer's trail
+        // visible until it fades (~30 min).
         setDepartedTrails((prev) => {
-          if (!(ghostId in prev)) return prev;
-          const next = { ...prev };
-          delete next[ghostId];
+          const next: Record<string, FootprintTrail> = { ...prev };
+          for (const id of currentIds) delete next[id];
+          for (const e of departed) {
+            const stamp = Date.parse(e.updatedAt) || now;
+            const footprints = pruneFootprints(
+              [
+                ...(e.trailBreadcrumbs ?? []).map((p) => ({ lat: p.lat, lng: p.lng, t: p.t ?? stamp })),
+                { lat: e.lat, lng: e.lng, t: stamp },
+              ],
+              now,
+            );
+            if (footprints.length >= 2) {
+              next[e.scoutId] = {
+                scoutId: e.scoutId,
+                handle: e.handle,
+                accentColor: e.accentColor,
+                live: false,
+                footprints,
+              };
+            }
+          }
           return next;
         });
-      })
-      .subscribe(async (status) => {
-        if (!isMountedRef.current) return;
-        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
-          setPresenceReady(true);
-          const payload = presencePayloadRef.current;
-          if (payload) {
-            await presenceChannel.track({ ...payload, updatedAt: new Date().toISOString() });
+      };
+
+      ch
+        .on('presence', { event: 'sync' }, syncState)
+        .on('presence', { event: 'join' }, syncState)
+        .on('presence', { event: 'leave' }, syncState)
+        .on('broadcast', { event: 'emoji-wave' }, ({ payload }) => {
+          if (disposed || !isMountedRef.current) return;
+          const signal = payload as WaveSignal | undefined;
+          if (signal && signal.toScoutId === myId && signal.fromScoutId !== myId) {
+            setIncomingWave(signal);
           }
-        } else if (
-          status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR ||
-          status === REALTIME_SUBSCRIBE_STATES.TIMED_OUT ||
-          status === REALTIME_SUBSCRIBE_STATES.CLOSED
-        ) {
-          setPresenceReady(false);
-        }
-      });
+        })
+        .on('broadcast', { event: 'ghost' }, ({ payload }) => {
+          // A scout went ghost: drop their lingering footprints immediately.
+          const ghostId = (payload as { scoutId?: string } | undefined)?.scoutId;
+          if (!ghostId || disposed || !isMountedRef.current) return;
+          previous.delete(ghostId);
+          setDepartedTrails((prev) => {
+            if (!(ghostId in prev)) return prev;
+            const next = { ...prev };
+            delete next[ghostId];
+            return next;
+          });
+        })
+        .subscribe(async (status) => {
+          if (disposed || !isMountedRef.current) return;
+          if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
+            setPresenceReady(true);
+            const payload = presencePayloadRef.current;
+            if (payload) {
+              await ch.track({ ...payload, updatedAt: new Date().toISOString() });
+            }
+          } else if (
+            status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR ||
+            status === REALTIME_SUBSCRIBE_STATES.TIMED_OUT ||
+            status === REALTIME_SUBSCRIBE_STATES.CLOSED
+          ) {
+            setPresenceReady(false);
+          }
+        });
+    };
+
+    void presenceTeardownRef.current.then(start, start);
 
     return () => {
+      disposed = true;
       presenceChannelRef.current = null;
       setPresenceReady(false);
       setLivePresence([]);
       setDepartedTrails({});
-      void client.removeChannel(presenceChannel);
+      if (presenceChannel) {
+        const leaving = presenceChannel;
+        presenceTeardownRef.current = client.removeChannel(leaving).catch(() => undefined);
+      }
     };
   }, [city, scout.id]);
 
@@ -1805,20 +1840,53 @@ export function useNookGame(): UseNookGameResult {
           setError('Could not record your detour vote. Try again.');
         }
       }
-      if (trailId) {
-        setAllTrails((prev) =>
-          prev.map((t) => (t.id === trailId ? { ...t, detour_votes: t.detour_votes + 1 } : t)),
-        );
-      }
+      if (!trailId) return;
+      const trail = allTrails.find((t) => t.id === trailId);
+      // No self-votes: authors can't farm their own trail royalties.
+      if (trail?.creator_scout_id && trail.creator_scout_id === scout.id) return;
 
-      if (trailId && isSupabaseConfigured && supabase) {
-        await supabase.rpc('vote_worth_detour', {
+      const setTrailVotes = (update: (current: number) => number) =>
+        setAllTrails((prev) =>
+          prev.map((t) =>
+            t.id === trailId ? { ...t, detour_votes: Math.max(0, update(t.detour_votes)) } : t,
+          ),
+        );
+      setTrailVotes((v) => v + 1);
+
+      if (!isSupabaseConfigured || !supabase || trailId.startsWith('trail-')) return;
+      if (scout.id.startsWith('local-')) return; // scout row not synced yet; keep optimistic
+
+      // vote_worth_detour(p_gem_id, p_trail_id, p_scout_id) (migration 000012) dedupes
+      // per scout and blocks self-votes; fall back to the legacy 2-arg RPC if not deployed.
+      let { data, error: rpcErr } = await supabase.rpc('vote_worth_detour', {
+        p_gem_id: null,
+        p_trail_id: trailId,
+        p_scout_id: scout.id,
+      });
+      if (rpcErr && isMissingBackendObject(rpcErr)) {
+        ({ data, error: rpcErr } = await supabase.rpc('vote_worth_detour', {
           p_gem_id: null,
           p_trail_id: trailId,
-        });
+        }));
+      }
+      if (rpcErr) {
+        setTrailVotes((v) => v - 1);
+        setError('Could not record your detour vote. Try again.');
+        return;
+      }
+      if (typeof data === 'number') {
+        setTrailVotes(() => data as number);
+        return;
+      }
+      const parsed = parseVoteRpcResult(data);
+      if (parsed && typeof parsed.votes === 'number') {
+        const votes = parsed.votes;
+        setTrailVotes(() => votes);
+      } else if (parsed && !parsed.ok) {
+        setTrailVotes((v) => v - 1);
       }
     },
-    [voteGemDetour],
+    [allTrails, scout.id, voteGemDetour],
   );
 
   const createTrail = useCallback(
@@ -2004,7 +2072,7 @@ export function useNookGame(): UseNookGameResult {
     selectedGemId,
     setSelectedGemId,
     snapTargetGem,
-    setSnapTargetGem,
+    setSnapTargetGem: setSnapTarget,
     submitSnap,
     voteWorthDetour,
     voteGemDetour,

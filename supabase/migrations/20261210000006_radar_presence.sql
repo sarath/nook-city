@@ -107,7 +107,11 @@ declare
   r record;
   v_city text;
 begin
-  if new.scout_id is null then
+  -- Seed/backfill inserts (000009, 000011) set nook.skip_snap_trigger; historic
+  -- snaps never cross paths.
+  if new.scout_id is null
+     or coalesce(current_setting('nook.skip_snap_trigger', true), 'off') = 'on'
+     or new.created_at < now() - interval '15 minutes' then
     return new;
   end if;
 

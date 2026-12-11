@@ -205,7 +205,10 @@ function createMockSupabase(tableConfigs: Record<string, MockTableConfig> = {}) 
     uploadMock,
     getPublicUrlMock,
     getLatestChannel(name: string): MockChannel | undefined {
-      return [...channels].reverse().find((c) => c.name === name);
+      // The DB channel topic carries a per-subscription suffix (nook-realtime-db:<scout>:<nonce>).
+      return [...channels]
+        .reverse()
+        .find((c) => c.name === name || (name === 'nook-realtime-db' && c.name.startsWith(`${name}:`)));
     },
   };
 }

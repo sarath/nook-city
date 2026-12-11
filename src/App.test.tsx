@@ -64,21 +64,29 @@ describe('nook App', () => {
     expect(screen.getByText(/🧭 @nova_scout/)).toBeInTheDocument();
   });
 
-  it('navigates across all 5 tabs and switches city to Kyoto updating active gems and trails', async () => {
+  it('starts in New York, navigates across all 5 tabs, and switches city (Lisbon, Kyoto, back to New York) updating gems, trails and blitz', async () => {
     window.localStorage.setItem('nook_onboarded_v1', '1');
     const { default: App } = await import('./App');
     render(<App />);
 
     expect(screen.getByText('nook')).toBeInTheDocument();
     const citySelect = screen.getByLabelText('Select city');
-    // New York is the default city; this flow exercises the Lisbon seed
+    // New York (Midtown) is the default city with its own seed
     expect(citySelect).toHaveValue('New York');
+    expect(screen.getByLabelText(/New York live radar map/i)).toBeInTheDocument();
+    expect(screen.getByText('Greenacre Park Waterfall')).toBeInTheDocument();
+    expect(screen.getByText('Pocket Park Blitz')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Trails' }));
+    expect(screen.getByText('Secret Plazas of Midtown East')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Radar' }));
+
     fireEvent.change(citySelect, { target: { value: 'Lisbon' } });
     expect(citySelect).toHaveValue('Lisbon');
 
     // 1. Radar tab active initially with Lisbon gems
     expect(screen.getByText(/FOG CLEARED/i)).toBeInTheDocument();
     expect(screen.getByText('Mossy Lantern Espresso')).toBeInTheDocument();
+    expect(screen.queryByText('Greenacre Park Waterfall')).not.toBeInTheDocument();
 
     // 2. Trails tab
     fireEvent.click(screen.getByRole('button', { name: 'Trails' }));
@@ -111,9 +119,15 @@ describe('nook App', () => {
     expect(screen.getByText('Cedar Courtyard Matcha')).toBeInTheDocument();
     expect(screen.queryByText('Mossy Lantern Espresso')).not.toBeInTheDocument();
     expect(screen.getByText('After Hours Lantern Hunt')).toBeInTheDocument();
+
+    // ...and back to New York
+    fireEvent.change(citySelect, { target: { value: 'New York' } });
+    expect(screen.getByLabelText(/New York live radar map/i)).toBeInTheDocument();
+    expect(screen.getByText('Greenacre Park Waterfall')).toBeInTheDocument();
+    expect(screen.queryByText('Cedar Courtyard Matcha')).not.toBeInTheDocument();
   });
 
-  it('handles Radar exploration: walking N/E updates map state, opening GemDetailSheet shows graduation meter, voting increments count, and Angle Match enters camera matching mode', async () => {
+  it('handles Radar exploration: walking N/E drops footprints and clears fog, GemDetailSheet shows the crowd meter, voting counts once, and Angle Match / Remix launch the camera in the right mode', async () => {
     window.localStorage.setItem('nook_onboarded_v1', '1');
     const { default: App } = await import('./App');
     const { container } = render(<App />);
@@ -123,8 +137,15 @@ describe('nook App', () => {
     const radarMap = screen.getByRole('application', {
       name: /Lisbon live radar map/i,
     });
-    // Initially only 1 breadcrumb point so no player breadcrumb polyline
-    expect(radarMap.querySelector('polyline[stroke="var(--nook-accent)"]')).toBeNull();
+    // My Fresh Footprints are dashed accent segments; a single starting point draws none
+    const myFootprintSegments = () =>
+      radarMap.querySelectorAll('line[stroke="var(--nook-accent)"]');
+    expect(myFootprintSegments()).toHaveLength(0);
+
+    const fogPct = () =>
+      Number(screen.getByText(/FOG CLEARED \d+%/).textContent?.match(/(\d+)%/)?.[1]);
+    const initialFog = fogPct();
+    expect(initialFog).toBeGreaterThan(0);
 
     // Read initial distance to Mossy Lantern Espresso
     const gemButton = screen.getByRole('button', { name: /Mossy Lantern Espresso/i });
@@ -138,10 +159,10 @@ describe('nook App', () => {
     fireEvent.click(walkEast);
     fireEvent.click(walkEast);
 
-    // Player breadcrumb trail polyline is now rendered on the SVG map
-    const playerBreadcrumb = radarMap.querySelector('polyline[stroke="var(--nook-accent)"]');
-    expect(playerBreadcrumb).not.toBeNull();
-    expect(playerBreadcrumb?.getAttribute('points')?.split(' ').length).toBeGreaterThanOrEqual(4);
+    // Each ~90m step drops a footprint -> 4 points, 3 fading segments on the SVG map
+    expect(myFootprintSegments().length).toBeGreaterThanOrEqual(3);
+    // Walking into new blocks clears more fog
+    expect(fogPct()).toBeGreaterThan(initialFog);
 
     // Distance to Mossy Lantern Espresso updated after walking East/North
     const updatedGemButton = screen.getByRole('button', { name: /Mossy Lantern Espresso/i });
@@ -151,20 +172,35 @@ describe('nook App', () => {
     // Click gem to open GemDetailSheet
     fireEvent.click(updatedGemButton);
 
-    const detailDialog = screen.getByRole('dialog');
+    let detailDialog = screen.getByRole('dialog');
     expect(within(detailDialog).getByRole('heading', { name: 'Mossy Lantern Espresso' })).toBeInTheDocument();
-    expect(within(detailDialog).getByText('Crowd Graduation Meter')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Crowd Meter · last 7 days')).toBeInTheDocument();
     expect(within(detailDialog).getByText('2 / 10 snaps')).toBeInTheDocument();
+    expect(within(detailDialog).getByRole('meter', { name: 'Crowd meter' })).toHaveAttribute(
+      'aria-valuenow',
+      '2',
+    );
     expect(within(detailDialog).getByText(/graduates to Found Out/i)).toBeInTheDocument();
 
-    // Click Worth the detour -> vote count increments 19 -> 20
+    // Worth the detour: one vote per scout (19 -> 20, royalty to the finder)
     const voteBtn = within(detailDialog).getByRole('button', { name: /Worth the detour \(19\)/i });
     fireEvent.click(voteBtn);
     await waitFor(() => {
       expect(
-        within(detailDialog).getByRole('button', { name: /Worth the detour \(20\)/i }),
-      ).toBeInTheDocument();
+        within(detailDialog).getByRole('button', { name: /✓ Worth the detour \(20\)/i }),
+      ).toHaveAttribute('aria-pressed', 'true');
     });
+    expect(within(detailDialog).getByTestId('gem-detour-votes')).toHaveTextContent('20');
+    expect(within(detailDialog).getByRole('status')).toHaveTextContent(/royalty XP sent to/i);
+
+    // Voting again is refused and the count stays at 20
+    fireEvent.click(within(detailDialog).getByRole('button', { name: /Worth the detour \(20\)/i }));
+    await waitFor(() => {
+      expect(within(detailDialog).getByRole('status')).toHaveTextContent(
+        'You already vouched for this spot',
+      );
+    });
+    expect(within(detailDialog).getByTestId('gem-detour-votes')).toHaveTextContent('20');
 
     // Click Angle Match -> switches to CameraView in matching mode
     fireEvent.click(within(detailDialog).getByRole('button', { name: /Angle Match/i }));
@@ -173,8 +209,29 @@ describe('nook App', () => {
     expect(screen.getByText('Matching @gem')).toBeInTheDocument();
     expect(screen.getByText('Mossy Lantern Espresso')).toBeInTheDocument();
     expect(screen.getByText('Ghost Guide · Mossy Lantern Espresso')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Angle Match\s*\+90 XP/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Angle Match\s*\+90 XP/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(container.querySelector('canvas')).toBeInTheDocument();
+
+    // Back on Radar, Remix on the same gem opens the camera in Remix mode
+    fireEvent.click(screen.getByRole('button', { name: 'Radar' }));
+    fireEvent.click(screen.getByRole('button', { name: /Mossy Lantern Espresso/i }));
+    detailDialog = screen.getByRole('dialog');
+    // The vote survived the round trip
+    expect(
+      within(detailDialog).getByRole('button', { name: /✓ Worth the detour \(20\)/i }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(detailDialog).getByRole('button', { name: /^Remix$/i }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Remixing @gem')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Remix\s*\+65 night\/rain/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText(/Same spot, new mood/)).toBeInTheDocument();
   });
 
   it('submits Snap & Develop Polaroid with graceful canvas fallback, opens PolaroidRevealModal, and View in Passport shows new gem & updated XP', async () => {
@@ -227,6 +284,12 @@ describe('nook App', () => {
     // Initial local scout XP is 120; verify TOTAL XP updated to 120 + earnedXp
     const expectedTotal = (120 + earnedXp).toLocaleString();
     expect(screen.getByText('TOTAL XP').parentElement).toHaveTextContent(expectedTotal);
+
+    // The snap inks its category stamp in the sticker book; the rest stay locked
+    const book = screen.getByText('Collectible Sticker Book').closest('section') as HTMLElement;
+    const inked = within(book).getAllByLabelText(/: unlocked, 1 snap$/);
+    expect(inked.length).toBeGreaterThanOrEqual(1);
+    expect(within(book).getAllByLabelText(/: locked — /).length).toBeGreaterThan(0);
   });
 
   it('runs Mystery Trails & Hot/Cold flow: shows CROPPED CLUE, locked Mystery Stop, warmth meter, and advances by walking to each clue (auto-unlock) to completion', async () => {
@@ -320,16 +383,24 @@ describe('nook App', () => {
     // 2. Trailblazers
     fireEvent.click(screen.getByRole('button', { name: 'Trailblazers' }));
     expect(screen.getByText('Top Trailblazers')).toBeInTheDocument();
-    expect(screen.getByText('Royalties + Crossed Paths × 25')).toBeInTheDocument();
-    expect(screen.getByText('YOU')).toBeInTheDocument();
-    expect(screen.getAllByText(/PTS$/).length).toBeGreaterThan(0);
+    // Trail authors score Runs × 30 + Upvotes × 25 (I haven't authored a trail, so no YOU row)
+    expect(screen.getByText('Runs ×30 + Upvotes ×25')).toBeInTheDocument();
+    const trailblazerScores = screen.getAllByText(/^[\d,]+ PTS$/);
+    expect(trailblazerScores.length).toBeGreaterThan(0);
+    const pts = trailblazerScores.map((el) => Number(el.textContent?.replace(/[^\d]/g, '')));
+    expect(pts).toEqual([...pts].sort((a, b) => b - a));
+    expect(screen.queryByText('YOU')).not.toBeInTheDocument();
 
     // 3. Deepest Cut
     fireEvent.click(screen.getByRole('button', { name: 'Deepest Cut' }));
     expect(screen.getByText('Deepest Cut', { selector: 'h3' })).toBeInTheDocument();
     expect(screen.getByText('Quality over spam')).toBeInTheDocument();
-    expect(screen.getByText('YOU')).toBeInTheDocument();
-    expect(screen.getAllByText(/avg XP$/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/min 2 photos to rank/)).toBeInTheDocument();
+    // My single snap is listed (unranked) until I log a second photo
+    const myDeepestRow = screen.getByText('YOU').closest('.rounded-xl') as HTMLElement;
+    expect(myDeepestRow).toHaveTextContent('1 photo · 1 more to rank');
+    expect(myDeepestRow).toHaveTextContent('–');
+    expect(screen.getAllByText(/^\d+\.\dx$/).length).toBeGreaterThan(0);
 
     // 4. Districts
     fireEvent.click(screen.getByRole('button', { name: 'Districts' }));

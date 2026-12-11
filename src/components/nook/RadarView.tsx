@@ -20,6 +20,7 @@ import {
 import type { Gem, PresenceExplorer, RarityTier } from '../../types/nook';
 import { categoryToIcon, NookIcon } from '../icons/NookIcons';
 import { GemDetailSheet } from './GemDetailSheet';
+import { GemHuntBanner } from './GemHuntBanner';
 import { RarityBadge } from './NookPrimitives';
 
 const MAP_WIDTH = 360;
@@ -908,6 +909,9 @@ export function RadarView({ game }: { game: UseNookGameResult }) {
           </div>
         </div>
       </div>
+
+      {/* Hot & Cold hunt for the gem picked via "Navigate" (renders nothing otherwise) */}
+      <GemHuntBanner game={game} />
 
       {/* Nearby Hidden Spots list */}
       <div className="space-y-2">

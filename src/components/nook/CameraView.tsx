@@ -459,7 +459,7 @@ function renderCategoryScene(
 export function CameraView({ game }: { game: UseNookGameResult }) {
   const [sourceMode, setSourceMode] = useState<ViewfinderSource>('scene');
   const [mode, setMode] = useState<SnapMode>(() =>
-    game.snapTargetGem ? 'angle_match' : 'discovery',
+    game.snapTargetGem ? (game.snapTargetMode === 'remix' ? 'remix' : 'angle_match') : 'discovery',
   );
   const [category, setCategory] = useState<GemCategory>(
     () => game.snapTargetGem?.category ?? 'alley',
@@ -545,7 +545,7 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
   // Sync when snapTargetGem changes
   useEffect(() => {
     if (game.snapTargetGem) {
-      setMode((prev) => (prev === 'discovery' ? 'angle_match' : prev));
+      setMode(game.snapTargetMode === 'remix' ? 'remix' : 'angle_match');
       setCategory(game.snapTargetGem.category);
       setDistrict(game.snapTargetGem.district);
       setTitle(game.snapTargetGem.title);
@@ -555,9 +555,9 @@ export function CameraView({ game }: { game: UseNookGameResult }) {
       setTitleTouched(false);
       setTitle(buildSmartTitle(category, district));
     }
-    // Only react to target gem identity changes
+    // Only react to target gem identity / requested mode changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.snapTargetGem?.id]);
+  }, [game.snapTargetGem?.id, game.snapTargetMode]);
 
   // Ghost frame reference for Angle Match: the gem's real photo, or (for gems
   // without one) the same procedural scene the Radar uses for that spot.
