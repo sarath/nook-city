@@ -246,14 +246,14 @@ describe('useNookGame', () => {
       });
 
       expect(result.current.connectionStatus).toBe('unconfigured');
-      expect(result.current.city).toBe('Lisbon');
+      expect(result.current.city).toBe('New York');
       expect(result.current.scouts).toEqual(demoSeed.DEMO_SCOUTS);
       expect(result.current.allGems).toEqual(demoSeed.DEMO_GEMS);
-      expect(result.current.gems).toEqual(demoSeed.DEMO_GEMS.filter((g) => g.city === 'Lisbon'));
-      expect(result.current.trails).toEqual(demoSeed.DEMO_TRAILS.filter((t) => t.city === 'Lisbon'));
+      expect(result.current.gems).toEqual(demoSeed.DEMO_GEMS.filter((g) => g.city === 'New York'));
+      expect(result.current.trails).toEqual(demoSeed.DEMO_TRAILS.filter((t) => t.city === 'New York'));
       expect(result.current.activeBlitz?.id).toBe(demoSeed.DEMO_BLITZES[0].id);
       expect(result.current.recentCrossedPaths).toEqual(
-        demoSeed.DEMO_CROSSED_PATHS.filter((e) => e.city === 'Lisbon'),
+        demoSeed.DEMO_CROSSED_PATHS.filter((e) => e.city === 'New York'),
       );
       expect(result.current.scout.id).toMatch(/^local-/);
     });

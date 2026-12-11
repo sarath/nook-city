@@ -71,6 +71,9 @@ describe('nook App', () => {
 
     expect(screen.getByText('nook')).toBeInTheDocument();
     const citySelect = screen.getByLabelText('Select city');
+    // New York is the default city; this flow exercises the Lisbon seed
+    expect(citySelect).toHaveValue('New York');
+    fireEvent.change(citySelect, { target: { value: 'Lisbon' } });
     expect(citySelect).toHaveValue('Lisbon');
 
     // 1. Radar tab active initially with Lisbon gems
@@ -114,6 +117,8 @@ describe('nook App', () => {
     window.localStorage.setItem('nook_onboarded_v1', '1');
     const { default: App } = await import('./App');
     const { container } = render(<App />);
+    // New York is the default city; this flow exercises the Lisbon seed
+    fireEvent.change(screen.getByLabelText('Select city'), { target: { value: 'Lisbon' } });
 
     const radarMap = screen.getByRole('application', {
       name: /Lisbon live radar map/i,
@@ -228,6 +233,8 @@ describe('nook App', () => {
     window.localStorage.setItem('nook_onboarded_v1', '1');
     const { default: App } = await import('./App');
     render(<App />);
+    // New York is the default city; this flow exercises the Lisbon seed
+    fireEvent.change(screen.getByLabelText('Select city'), { target: { value: 'Lisbon' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Trails' }));
 
@@ -287,6 +294,8 @@ describe('nook App', () => {
     window.localStorage.setItem('nook_onboarded_v1', '1');
     const { default: App } = await import('./App');
     render(<App />);
+    // New York is the default city; this flow exercises the Lisbon seed
+    fireEvent.change(screen.getByLabelText('Select city'), { target: { value: 'Lisbon' } });
 
     // First snap a gem as current scout so YOU also appears in Deepest Cut & Districts
     fireEvent.click(screen.getByRole('button', { name: 'Open Camera Shutter' }));
